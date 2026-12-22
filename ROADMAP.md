@@ -226,13 +226,12 @@ fine, sort/dedupe later.
   (`git filter-repo`/BFG) would shrink the repo significantly but is
   destructive for a shared repo - needs an explicit, separate,
   approved pass. **Priority: low.**
-- Review the `wallneradam/tc420` fork's packaging/installation as a git
-  submodule (`pip install tc420`, udev rules, `plugdev` group, etc.) -
-  overlaps with the already-tracked `tc420` driver work (worktree
-  parked on PEP 541, tier-2 bugs already fixed) - check that backlog
-  item first before treating this as new work. **Priority: high, but
-  blocked** on the external PEP 541 name-claim process before the
-  worktree can be unparked.
+- Use `tc420` from PyPI instead of the git submodule. The fork is
+  published there since 2026-12-22 (0.5, same package name; the PEP 541
+  request is resolved). Would remove the submodule, the `sys.path` hack
+  in `DriverTC420.py` and the special case in `release.yml`;
+  `install.sh` needs its own copy of the udev rule. Not before aquaPi
+  v1.0. **Priority: medium.**
 - Packaging/deployment - DONE: `./manage` (`aquaPi/cli.py`, a `click`-based
   CLI, invoked via the `./manage` wrapper at the repo root) covers
   `reconfig` (interactive Email/Telegram setup), `backup`, `list-backups`,

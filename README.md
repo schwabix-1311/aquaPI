@@ -54,7 +54,8 @@ within minutes. The step-by-step guide is
 installer asks for English or German first.
 
 Afterwards `./manage` in the install directory handles maintenance:
-`backup`, `list-backups`, `restore`, `reconfig` (alert channels) and
+`backup`, `list-backups`, `restore`, `reconfig` (alert channels),
+`test-notify` (send a test message to all of them) and
 `service-unit` (install/remove the system service). At the end the installer
 shows the address and the password of the initial `admin` account.
 

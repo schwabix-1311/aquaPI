@@ -162,7 +162,20 @@ cd ~/aquaPI && ./manage reconfig
 
 Wird eine Gruppe später von Telegram in eine "Supergruppe" umgewandelt
 (passiert z.B. bei vielen Mitgliedern), bekommt sie eine neue Chat-ID -
-dann `./manage reconfig` einfach noch einmal ausführen.
+dann `./manage reconfig` noch einmal ausführen und nur diesen Chat ändern;
+deine anderen Konten bleiben erhalten.
+
+**Testen:** Dieser Befehl schickt eine Testnachricht an alle eingerichteten
+E-Mail-Adressen und Chats und nennt den Grund, falls etwas nicht klappt:
+
+```
+cd ~/aquaPI && ./manage test-notify
+```
+
+Meldet Telegram "not enough rights", darf der Bot in der Gruppe nicht
+schreiben: Erlaube in den Berechtigungen der Gruppe "Nachrichten senden",
+oder mache den Bot zum Admin. In einem Telegram-**Kanal** muss der Bot immer
+Admin sein.
 
 ## aquaPi aktualisieren
 

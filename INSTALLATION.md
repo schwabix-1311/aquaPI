@@ -149,8 +149,20 @@ your normal password.
 3. Press Enter - aquaPi finds the chat and asks whether to use it.
 
 If Telegram later converts a group into a "supergroup" (happens e.g. when
-it gets many members), the group gets a new chat ID - then simply run
-`./manage reconfig` again.
+it gets many members), the group gets a new chat ID - then run
+`./manage reconfig` again and change just this chat; your other accounts
+are kept.
+
+**Test it:** this command sends a test message to all email addresses and
+chats you set up, and tells you the reason if something doesn't work:
+
+```
+cd ~/aquaPI && ./manage test-notify
+```
+
+If Telegram reports "not enough rights", the bot may not write to the group:
+allow "Send messages" in the group's permissions, or make the bot an admin.
+In a Telegram **channel**, the bot always has to be an admin.
 
 ## Update aquaPi
 

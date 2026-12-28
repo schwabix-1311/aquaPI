@@ -283,7 +283,7 @@ class DriverTelegram(DriverText):
             code = res.get('error_code', 0)
             if code == 429 or code >= 500:
                 raise requests.exceptions.ConnectionError(f'Telegram: error {code}')
-            raise DriverConfigError(f'Telegram refused: error {code}')
+            raise DriverConfigError(f'Telegram refused: {code} {res.get("description", "")}')
         return res['result']
 
     @staticmethod

@@ -216,14 +216,15 @@ def test_unsent_telegram_is_queued_without_leaking_the_token(box, monkeypatch, c
 
 
 @pytest.mark.parametrize('code,retry', [(429, True), (502, True), (403, False)])
-def test_telegram_errors(box, monkeypatch, code, retry):
+def test_telegram_errors(box, monkeypatch, caplog, code, retry):
     class _Resp:
         def json(self):
-            return {'ok': False, 'error_code': code}
+            return {'ok': False, 'error_code': code, 'description': 'the reason'}
     monkeypatch.setattr(dt_mod.requests, 'post', lambda *args, **kwargs: _Resp())
     monkeypatch.setattr(box, 'FIRST_DELAY', 60)
     DriverTelegram({'url': 'u', 'chat_name': 'c', 'chat_id': 1}, PortFunc.Tout).write('x')
     assert bool(box._queue) == retry
+    assert retry or 'the reason' in caplog.text
 
 
 def test_ports_exist_without_connection(monkeypatch, caplog):

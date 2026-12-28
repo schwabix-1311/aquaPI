@@ -8,7 +8,7 @@ from enum import (Enum, Flag, auto)
 from typing import (Iterable, Any)
 from threading import (Event, Lock, RLock, Thread)
 
-from .msg_types import (Msg, MsgInfra, MsgHello, MsgData, MsgBye)
+from .msg_types import (Msg, MsgInfra, MsgHello, MsgData, MsgFault, MsgBye)
 
 
 log = logging.getLogger('machineroom.msg_bus')
@@ -273,6 +273,8 @@ class BusNode(ABC):
         self.unit: str = ''
         self.rcv_unit: str = ''
         self.alert: tuple[str, str] | None = None
+        self._fault: bool = False  # our own hardware is missing or fails
+        self._faulty_inputs: set[str] = set()  # ids that sent us a MsgFault
         self.group: str = ''  # optional user-defined group, used to filter/fold
                               # nodes in the dashboard and on /settings
         self.pos_x: float = 0.0  # canvas position on the /config graph editor
@@ -322,7 +324,41 @@ class BusNode(ABC):
         log.verbose('%s pulled', str(self))
         return True
 
+    @property
+    def faulty(self) -> bool:
+        """ True while our data can't be trusted. Faults of senders we no
+            longer receive from (rewired, deleted) don't count.
+        """
+        return self._fault or any(rcv in self._faulty_inputs for rcv in self.receives)
+
+    def track_fault(self, msg: Msg) -> None:
+        """ called by the bus with each message, before listen() """
+        was_faulty = self.faulty
+        if isinstance(msg, MsgFault):
+            self._faulty_inputs.add(msg.sender)
+            if not was_faulty:
+                self.on_fault()
+            if self.ROLE in (BusRole.CTRL, BusRole.AUX):
+                # each time, not just the first: a new listener may have
+                # joined in the meantime
+                self.post(MsgFault(self.id))
+        elif isinstance(msg, (MsgData, MsgBye)) and msg.sender in self._faulty_inputs:
+            self._faulty_inputs.discard(msg.sender)
+            if was_faulty and not self.faulty:
+                self.on_fault_end()
+
+    def on_fault(self) -> None:
+        """ our input became invalid """
+
+    def on_fault_end(self) -> None:
+        """ all our inputs are valid again """
+
     def post(self, msg: Msg) -> None:
+        # also covers nodes posting on their own, e.g. a running fade or the
+        # heartbeat - else those would switch the outputs back on
+        if isinstance(msg, MsgData) and self.faulty \
+                and self.ROLE in (BusRole.IN_ENDP, BusRole.CTRL, BusRole.AUX):
+            msg = MsgFault(self.id)
         if self._bus:
             self._bus.post(msg)
 
@@ -571,9 +607,10 @@ class MsgBus:
 
         for n in rcv_nodes:
             log.verbose('  %s -> %s', str(msg), str(n))
+            n.track_fault(msg)
             n.listen(msg)
 
-        if isinstance(msg, MsgData):
+        if isinstance(msg, (MsgData, MsgFault)):
             log.debug('  send change notification for %s', str(msg))
             self.report_change(msg.sender)
 

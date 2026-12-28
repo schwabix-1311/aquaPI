@@ -40,6 +40,14 @@ class MsgData(Msg):
         return super().__str__() + f':{self.data}'
 
 
+class MsgFault(Msg):
+    """ Sent instead of MsgData while a node has no valid data, because its
+        sensor (or one somewhere up the chain) is missing or fails to read.
+        Controllers and aux nodes pass it on, outputs switch off. The next
+        MsgData from the same sender ends the fault.
+    """
+
+
 class MsgHello(MsgInfra):
     """ Announces a new node plugged into the bus.
         As a reaction nodes with role IN_ENDP (or with empty node.reiceives?)

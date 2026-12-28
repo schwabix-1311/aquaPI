@@ -41,6 +41,8 @@ from .passphrase import generate_aquatic_passphrase, generate_url_token
 from .machineroom.in_nodes import (AnalogInput, SwitchInput, TextInput, ScheduleInput,
                                    UiSwitchInput, UiAnalogInput)
 from .machineroom.out_nodes import (AnalogDevice, SlowPwmDevice, SwitchDevice)
+from .machineroom.port_driver import keep_nodes_with_missing_ports
+from .machineroom.msg_types import MsgFault
 from .machineroom.aux_nodes import (AvgAux, MaxAux, MinAux, ScaleAux, VolatilityAux, UiDisplay)
 from .machineroom.hist_nodes import History, log_calibration_event
 from .machineroom.alert_nodes import (Alert, AlertAbove, AlertBelow)
@@ -366,6 +368,11 @@ def check_watched_nodes(bus: MsgBus, node_id: str, watched_ids: list[str]) -> No
         raise ValueError('This wiring would create a cycle')
 
 
+def _held_port(node: BusNode) -> str:
+    """ the port a node really occupies, '' if its hardware is missing """
+    return '' if getattr(node, 'port_error', '') else getattr(node, 'port', '') or ''
+
+
 def prune_dangling_references(bus: MsgBus, deleted_id: str) -> None:
     """ remove every reference to 'deleted_id' from every other live
         node's wiring, right before it is actually deleted. Plain nodes:
@@ -540,9 +547,9 @@ def apply_config_diff(bus: MsgBus, diff: dict[str, Any], validate_fields) -> dic
         and upd['fields']['port'] != (getattr(live_nodes[upd_id], 'port', '') or '')
     }
     for del_id in deleted_ids:
-        preview.release(getattr(live_nodes[del_id], 'port', '') or '')
+        preview.release(_held_port(live_nodes[del_id]))
     for upd_id in reassigned_ids:
-        preview.release(getattr(live_nodes[upd_id], 'port', '') or '')
+        preview.release(_held_port(live_nodes[upd_id]))
 
     def _schema_allowing_ports(schema_fields: list[dict[str, Any]]
                                ) -> list[dict[str, Any]]:
@@ -1083,19 +1090,23 @@ def _notify_startup_failures(failures: list[str]) -> bool:
         reach the user through in that case.
 
         Returns True if at least one channel actually sent the
-        message - callers that need a hard guarantee the user will be
-        reached (see load_wiring()) should escalate instead of
-        continuing when this comes back False.
+        message.
     """
     if not failures:
         return True
 
+    text = ('aquaPi: %d node(s) do not work since startup. Outputs depending '
+            'on them are switched off:\n' % len(failures)
+            + '\n'.join(failures))
+    return notify_all_channels(text)
+
+
+def notify_all_channels(text: str) -> bool:
+    """ send a message via every configured Email/Telegram channel,
+        returns True if at least one could be reached
+    """
     from .driver import driver_config, IoRegistry
     from .driver.base import OutDriver, PortFunc
-
-    text = ('aquaPi: %d node(s) failed to load at startup and are now '
-            'MISSING from the running system:\n' % len(failures)
-            + '\n'.join(failures))
 
     notified = False
     for channel in ('Email', 'Telegram'):
@@ -1106,10 +1117,10 @@ def _notify_startup_failures(failures: list[str]) -> bool:
                 driver = IoRegistry.get().driver_factory(port_name)
                 if isinstance(driver, OutDriver) and driver.func == PortFunc.Tout:
                     driver.write(text)
-                    log.verbose('Notified startup node-load failures via %s', port_name)
+                    log.verbose('Notified via %s', port_name)
                     notified = True
             except Exception:
-                log.exception('Failed to notify startup node-load failures via %s', port_name)
+                log.exception('Failed to notify via %s', port_name)
             finally:
                 if driver:
                     IoRegistry.get().driver_destruct(port_name, driver)
@@ -1132,7 +1143,13 @@ def load_wiring(db_path: str) -> MsgBus:
     for row in rows:
         state = json.loads(row['params'])
         try:
-            nodes.append(_deserialize_node(row['type'], state))
+            with keep_nodes_with_missing_ports():
+                node = _deserialize_node(row['type'], state)
+            nodes.append(node)
+            if getattr(node, 'port_error', ''):
+                log.error('load_wiring: hardware of node %r (type %r) is missing: %s',
+                          row['id'], row['type'], node.port_error)
+                failures.append(f"{row['id']!r} ({row['type']}): {node.port_error}")
         except DriverError as ex:
             # expected/actionable (e.g. an unknown or already-used port) -
             # ex.msg alone says exactly what's wrong, a full traceback
@@ -1170,26 +1187,18 @@ def load_wiring(db_path: str) -> MsgBus:
     # delete-time pruning (api_delete_node/apply_config_diff) only runs
     # as a side effect of deleting a node bus.get_node() can actually
     # find - one that failed to load was never there to find or delete.
+    # Before that, let outputs depending on it switch off.
     for failed_id in failed_ids:
+        bus.post(MsgFault(failed_id))
         prune_dangling_references(bus, failed_id)
 
     log.verbose('load_wiring: %d nodes restored from %s', len(nodes), db_path)
 
     if failures and not _notify_startup_failures(failures):
-        # nobody could be reached remotely either (no Email/Telegram
-        # configured, or every send attempt failed) - running with a
-        # silently missing controller (e.g. heater/pH regulation) is
-        # dangerous and no one would know. Abort startup loudly instead
-        # of pretending everything is fine - whoever started this
-        # process is far more likely to notice a hard failure right in
-        # front of them than a quietly degraded running system.
-        raise RuntimeError(
-            'load_wiring: %d node(s) failed to load, and no Email/Telegram '
-            'notification could be sent either (nothing configured, or every '
-            'attempt failed) - refusing to start with silently missing '
-            'controllers. Fix the underlying issue (often another process, '
-            'e.g. a different aquarium controller, holding the same port) '
-            'and restart:\n%s' % (len(failures), '\n'.join(failures)))
+        # still start: outputs depending on a missing sensor are off, while
+        # not starting would stop everything else, too, e.g. light and filter
+        log.critical('load_wiring: %d node(s) have a problem, and nobody could be'
+                     ' notified by Email/Telegram:\n%s', len(failures), '\n'.join(failures))
 
     return bus
 

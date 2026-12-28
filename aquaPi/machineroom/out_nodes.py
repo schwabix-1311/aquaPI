@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-from abc import ABC
+from abc import ABC, abstractmethod
 import logging
 from typing import Any
 from threading import (Lock, Thread)
@@ -57,6 +57,22 @@ class DeviceNode(PortDriverMixin, BusListener, ABC):
             # current data to it now, instead of leaving it stale until
             # the next MsgData that happens to differ from self.data.
             self._sync_driver()
+
+    def on_fault(self) -> None:
+        log.error('%s: no valid input, switching off', self.id)
+        if not self.port_error:
+            self.alert = ('Sensor error!', 'err')
+        self._switch_off()
+
+    def on_fault_end(self) -> None:
+        # the data that ended the fault also sets our new state
+        log.warning('%s: input is valid again', self.id)
+        if not self.port_error:
+            self.alert = None
+
+    @abstractmethod
+    def _switch_off(self) -> None:
+        pass
 
     def _sync_driver(self) -> None:
         """ push the node's current state to a freshly (re)attached
@@ -137,6 +153,9 @@ class SwitchDevice(DeviceNode):
     def _sync_driver(self) -> None:
         self.switch(self.data)
 
+    def _switch_off(self) -> None:
+        self.switch(False)
+
     def switch(self, state: bool) -> None:
         self.data: bool = state
 
@@ -181,7 +200,7 @@ class SlowPwmDevice(DeviceNode):
                  inverted: bool = False, cycle: float = 60.,
                  _cont: bool = False):
         super().__init__(name, receives, port, _cont=_cont)
-        self.data: float = 50.0
+        self.data: float = 0.0      # off until there's input
         self.cycle = float(cycle)
         self._inverted = inverted
         self._on = False
@@ -191,7 +210,8 @@ class SlowPwmDevice(DeviceNode):
         # startup, node.plugin()'s MsgHello cascades can re-enter set()
         # for this same device several times in quick succession
         self._set_lock = Lock()
-        self.set(self.data)
+        # the first input starts the pulse thread, and so the first cycle
+        self._write(False)
         log.verbose('%s init to %f|%r|%r s', self.name, self.data, inverted, cycle)
 
     def __getstate__(self) -> dict[str, Any]:
@@ -222,6 +242,9 @@ class SlowPwmDevice(DeviceNode):
             self.set(float(msg.data))
 
         super().listen(msg)
+
+    def _switch_off(self) -> None:
+        self.set(0.)
 
     def _write(self, state: bool) -> None:
         self._on = state
@@ -362,6 +385,9 @@ class AnalogDevice(DeviceNode):
                 self.post(MsgData(self.id, round(self.data, 4)))
 
         super().listen(msg)
+
+    def _switch_off(self) -> None:
+        self.set_percent(0.)
 
     def set_percent(self, percent: float) -> None:
         out_val = percent

@@ -8,6 +8,7 @@ from datetime import date, datetime, time as dt_time, timedelta
 from threading import Event, Thread
 
 from .msg_bus import (MsgBus, BusNode, BusRole, DataRange, HeartbeatMixin, MsgData, Setting)
+from .msg_types import MsgFault
 from .port_driver import PortDriverMixin
 from ..driver import (DriverReadError, InDriver, PortFunc)
 
@@ -26,6 +27,7 @@ class InputNode(PortDriverMixin, BusNode, ABC):
     ROLE = BusRole.IN_ENDP
     _DRIVER_BASE = InDriver
     _PORT_CAPABILITY = 'reading data'
+    FAULT_AFTER = 300.0     # [s] of read errors until dependent outputs switch off
 
     def __init__(self, name: str, port: str,
                  interval: float = 0.5, _cont: bool = False):
@@ -69,7 +71,8 @@ class InputNode(PortDriverMixin, BusNode, ABC):
         return self._driver_opts
 
     def _sync_driver(self) -> None:
-        self.data = self.read()
+        if not self.port_error:
+            self.data = self.read()
 
     def plugin(self, bus: MsgBus) -> None:
         super().plugin(bus)
@@ -99,18 +102,48 @@ class InputNode(PortDriverMixin, BusNode, ABC):
     def read(self):
         raise NotImplementedError()
 
+    @staticmethod
+    def _notify(text: str) -> None:
+        from .. import db   # db imports us
+        try:
+            db.notify_all_channels(text)
+        except Exception:
+            log.exception('Failed to notify: %s', text)
+
     def _reader(self) -> None:
         log.debug('InputNode.reader started')
         next_run = time.time()
+        failing_since: float | None = None
+        notify = ''
         while not self._reader_stop:
             try:
+                if self.port_error:
+                    raise DriverReadError(self.port_error)
                 self.data = self.read()
                 self.alert = None
+                if self._fault:
+                    notify = f'aquaPi: {self.name} liefert wieder Messwerte.'
+                self._fault = False
+                failing_since = None
                 log.info('%s: read %r', self.id, self.data)
                 self.post(MsgData(self.id, self.data))
             except (DriverReadError, Exception):
-                log.exception('Reader exception')
-                self.alert = ('Read error!', 'err')
+                if not self.port_error:
+                    log.exception('Reader exception')
+                    self.alert = ('Read error!', 'err')
+                    failing_since = failing_since or time.monotonic()
+                    if not self._fault and time.monotonic() - failing_since >= self.FAULT_AFTER:
+                        log.error('%s: no valid data for too long, dependent outputs'
+                                  ' will be switched off', self.id)
+                        self._fault = True
+                        notify = (f'aquaPi: {self.name} liefert keine Messwerte mehr. '
+                                  'Davon abhängige Ausgänge sind abgeschaltet.')
+                if self._fault:
+                    self.post(MsgFault(self.id))
+            if notify:
+                # last, sending may take a while
+                self._notify(notify)
+                notify = ''
             # sleep against a fixed wall-clock schedule rather than a flat
             # post-read delay, so a slow read() (e.g. DS1820's ~1-2s 1-Wire
             # conversion, blocking inside DriverOneWire.read()) doesn't add

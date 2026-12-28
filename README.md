@@ -133,6 +133,18 @@ Give it internet access and you gain automatic clock correction and the
 ability to send alerts and reminders to email or Telegram — and nothing else.
 No hidden data traffic, no telemetry, no account anywhere.
 
+### If the Pi drops off WiFi
+
+aquaPi keeps controlling your aquarium without a network; only the web
+interface is unreachable. On a Raspberry Pi Zero 2 W, we have seen the WiFi
+chip crash shortly after switching between access points, e.g. a router and a
+repeater. If this happens to you, use a USB Ethernet adapter, or tie the Pi to
+one access point:
+`sudo nmcli connection modify <connection> 802-11-wireless.bssid <MAC>`.
+Remove that setting (`""` instead of the MAC) before you replace the router.
+If the Pi stays offline, switch its power off and on again; a reboot may not
+revive the chip.
+
 ## Running aquaPi on Robo-Tank / Leviathan
 
 aquaPi runs on a Robo-Tank v3 controller as it is: keep your modules,

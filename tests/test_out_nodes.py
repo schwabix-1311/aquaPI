@@ -94,7 +94,15 @@ def test_switch_off_does_not_wait_for_the_cycle(pwm):
     assert pwm._driver.state() is False
 
 
+def test_off_without_input_then_starts_at_once(pwm):
+    assert pwm._thread is None and not pwm._on
+    pwm.set(70.0)
+    time.sleep(.2)
+    assert pwm._on
+
+
 def test_pullout_stops_the_pulse_thread(pwm):
+    pwm.set(70.0)
     thread = pwm._thread
     _pullout(pwm)
     thread.join(timeout=2.0)

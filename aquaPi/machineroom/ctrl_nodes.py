@@ -266,6 +266,12 @@ class PidCtrl(ControllerNode):
         self.data = min(max(0., float(state['data'])), 100.)
         self._resume_output = self.data
 
+    def on_fault(self) -> None:
+        # continue like after a restart, else the time without data would
+        # count as one huge integration step
+        self._tm_old = 0
+        self._resume_output = self.data
+
     def listen(self, msg: Msg) -> None:
         if isinstance(msg, MsgData):
             log.debug('PID got %s', msg)
@@ -313,7 +319,10 @@ class PidCtrl(ControllerNode):
             elif self._resume_output is not None and self.i_fact:
                 # solve 50 - p*err - i*err_sum == resume_output for err_sum
                 self._err_sum = (50. - self._resume_output - self.p_fact * err) / self.i_fact
-            self._resume_output = None
+            if self._resume_output is not None:
+                # outputs are off until we post something
+                self._resume_output = None
+                self.post(MsgData(self.id, round(self.data, 4)))
             self._err_old = err
             self._tm_old = now
 

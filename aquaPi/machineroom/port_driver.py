@@ -1,12 +1,32 @@
 #!/usr/bin/env python3
 
 import logging
+from contextlib import contextmanager
+from typing import Iterator
 
 from .msg_bus import Setting
 from ..driver import IoRegistry, PortFunc, natural_key
 
 
 log = logging.getLogger('machineroom.port_driver')
+
+
+_keep_missing = False
+
+
+@contextmanager
+def keep_nodes_with_missing_ports() -> Iterator[None]:
+    """ While restoring the saved wiring, a node whose hardware is missing
+        (sensor unplugged, chip not answering, ...) is kept without a driver,
+        see PortDriverMixin.port_error. Elsewhere, e.g. when a user picks a
+        port, a failure is still raised.
+    """
+    global _keep_missing  # pylint: disable=W0603
+    _keep_missing = True
+    try:
+        yield
+    finally:
+        _keep_missing = False
 
 
 class PortDriverMixin:
@@ -26,6 +46,7 @@ class PortDriverMixin:
     _DRIVER_BASE: type
     _PORT_CAPABILITY: str = 'this'
     _port_funcs: list[PortFunc] = []  # overridden by concrete subclasses
+    port_error: str = ''  # why the driver of our port is missing
 
     @property
     def port(self) -> str:
@@ -45,8 +66,25 @@ class PortDriverMixin:
         if self._driver:
             IoRegistry.get().driver_destruct(self._port, self._driver)
             self._driver = None
+        # the wiring editor also submits an unchanged port: just try again
+        retry = bool(self.port_error) and port == self._port
+        driver = None
         if port:
-            driver = IoRegistry.get().driver_factory(port, self._port_driver_opts())
+            try:
+                driver = IoRegistry.get().driver_factory(port, self._port_driver_opts())
+            except Exception as ex:
+                if not (_keep_missing or retry):
+                    raise
+                self.port_error = getattr(ex, 'msg', '') or repr(ex)
+                self._fault = True
+                self.alert = ('No hardware!', 'err')
+                self._port = port
+                return
+        if self.port_error:
+            self.port_error = ''
+            self._fault = False
+            self.alert = None
+        if port:
             if isinstance(driver, self._DRIVER_BASE):
                 self._driver = driver
             else:

@@ -18,6 +18,7 @@ except Exception:
     QUEST_DB = False
 
 from .msg_bus import (BusListener, BusRole, MsgData, Setting)
+from .questdb_repair import start_repair
 
 
 log = logging.getLogger('machineroom.hist_nodes')
@@ -303,6 +304,7 @@ if QUEST_DB:
                           value double )
                         timestamp(ts) PARTITION BY HOUR;
                       """)
+                start_repair(self.conn_str)
             except pg.OperationalError as ex:
                 if log.level == logging.DEBUG:
                     log.exception('FYI: TimeDbQuest failure')

@@ -15,6 +15,7 @@ from flask import Flask
 import aquaPi
 from aquaPi import auth
 from aquaPi.driver import create_io_registry, driver_config
+from aquaPi.machineroom import questdb_repair
 
 
 _TEMPLATE_FOLDER = os.path.join(os.path.dirname(aquaPi.__file__), 'templates')
@@ -60,6 +61,12 @@ def io_registry():
         autouse so every test gets it without asking for it explicitly
     """
     create_io_registry()
+
+
+@pytest.fixture(autouse=True)
+def _no_questdb_repair(monkeypatch):
+    """ keep the background repair away from a developer's real QuestDB """
+    monkeypatch.setattr(questdb_repair, '_started', True)
 
 
 @pytest.fixture(autouse=True)

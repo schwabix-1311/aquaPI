@@ -258,6 +258,49 @@ def find_telegram_chat(bot_token: str) -> dict[str, Any] | None:
     return None
 
 
+def telegram_chat_status(cfg: dict[str, Any]) -> dict[str, Any]:
+    """ what Telegram's server knows about a configured chat and our bot in
+        it, without sending anything:
+        {'bot', 'title', 'type', 'members', 'status', 'may_write'}
+        Raises DriverConfigError with Telegram's reason, e.g. for an
+        unknown chat, or requests' exceptions if it can't be reached.
+    """
+    url = telegram_url(cfg['bot_token'])
+    bot = DriverTelegram._bot_request(url, 'getMe')
+    chat = DriverTelegram._bot_request(url, 'getChat', json={'chat_id': cfg['chat_id']})
+    result = {'bot': bot['username'], 'type': chat['type'], 'members': None,
+              'title': (chat.get('title') or chat.get('username')
+                        or chat.get('first_name') or ''),
+              'status': 'member', 'may_write': True}
+    if chat['type'] == 'private':
+        return result
+
+    result['members'] = DriverTelegram._bot_request(
+        url, 'getChatMemberCount', json={'chat_id': cfg['chat_id']})
+    member = DriverTelegram._bot_request(
+        url, 'getChatMember', json={'chat_id': cfg['chat_id'], 'user_id': bot['id']})
+    status = result['status'] = member['status']
+    if status == 'administrator':
+        may_write = chat['type'] != 'channel' or member.get('can_post_messages', False)
+    elif status == 'restricted':
+        may_write = member.get('can_send_messages', False)
+    elif status == 'member':
+        may_write = (chat['type'] != 'channel'
+                     and chat.get('permissions', {}).get('can_send_messages', True))
+    else:
+        may_write = status == 'creator'     # else 'left' or 'kicked'
+    result['may_write'] = may_write
+    return result
+
+
+def send_test_message(channel: str, cfg: dict[str, Any], text: str) -> None:
+    """ send right now, raises if it fails """
+    if channel == 'Email':
+        DriverEmail(cfg, PortFunc.Tout)._send(text, urgent=False)
+    else:
+        DriverTelegram({**cfg, 'url': telegram_url(cfg['bot_token'])}, PortFunc.Tout)._send(text)
+
+
 class DriverTelegram(DriverText):
     """ this driver sends messages to a Telegram chat via a bot.
         `./manage reconfig` asks for the bot token and finds the chat id

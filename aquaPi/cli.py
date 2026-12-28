@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""" aquaPi deployment/maintenance CLI: init-admin / reconfig / backup /
+""" aquaPi deployment/maintenance CLI: init-admin / reconfig / test-notify / backup /
     list-backups / restore / service-unit. Invoked via the './manage' wrapper at the repo
     root.
 
@@ -28,7 +28,7 @@ from . import db
 _SERVICE_NAME = 'aquapi'
 
 
-# ---- language of the end-user facing commands (init-admin, reconfig) ----
+# ---- language of the end-user facing commands (init-admin, reconfig, test-notify) ----
 # install.sh asks for it and saves it to instance/language, so a later
 # `./manage reconfig` keeps talking the same language. Everything else in
 # this CLI (--help text, other commands) is English, aimed at the
@@ -273,19 +273,26 @@ def init_admin(ctx):
                   '("Users" menu). It will not be shown again.'))
 
 
-def _prompt_telegram_account() -> dict:
+def _prompt_telegram_account(old: dict | None = None) -> dict:
     """ bot token, then find the chat by a message the user sends there
         (see DriverText.find_telegram_chat). Without a connection to
         Telegram, or if the user gives up, chat name and id are entered
         by hand; a blank chat id is omitted, not stored as '' - the app
         then retries the detection at each start.
+        With 'old', the account to change, its bot token can be kept.
     """
     from .driver.DriverText import (DriverConfigError, find_telegram_chat,
                                     telegram_bot_name)
 
     while True:
-        token = click.prompt(_t('Bot-Token (von @BotFather)', 'Bot token (from @BotFather)'),
-                             hide_input=True)
+        if old:
+            token = click.prompt(_t('Bot-Token (Enter = bisherigen behalten)',
+                                    'Bot token (Enter = keep the current one)'),
+                                 hide_input=True, default='', show_default=False)
+            token = token or old['bot_token']
+        else:
+            token = click.prompt(_t('Bot-Token (von @BotFather)', 'Bot token (from @BotFather)'),
+                                 hide_input=True)
         try:
             bot_name = telegram_bot_name(token)
             break
@@ -338,14 +345,77 @@ def _prompt_telegram_account() -> dict:
     return account
 
 
+def _prompt_email_account(old: dict | None = None) -> dict:
+    """ all values of an email account; with 'old', the account to change,
+        Enter keeps each current value
+    """
+    old = old or {}
+    account = {
+        'server': click.prompt(_t('SMTP-Server (z.B. smtp.gmail.com)',
+                                  'SMTP server (e.g. smtp.gmail.com)'), default=old.get('server')),
+        'login': click.prompt(_t('Benutzername', 'Username'), default=old.get('login')),
+    }
+    if old:
+        account['pwd'] = click.prompt(_t('Passwort (Enter = bisheriges behalten)',
+                                         'Password (Enter = keep the current one)'),
+                                      hide_input=True, default='', show_default=False) or old['pwd']
+    else:
+        account['pwd'] = click.prompt(_t('Passwort', 'Password'), hide_input=True)
+    account['from'] = click.prompt(_t('Absenderadresse', 'Sender address'), default=old.get('from'))
+    account['to'] = click.prompt(_t('Empfängeradresse', 'Recipient address'), default=old.get('to'))
+    return account
+
+
+def _account_label(channel: str, account: dict) -> str:
+    """ for lists: whom the messages go to, never any credentials """
+    return str(account.get('to' if channel == 'Email' else 'chat_name') or '?')
+
+
+def _edit_accounts(channel: str, accounts: list[dict]) -> list[dict]:
+    """ menu to add, change or remove single accounts, returns the new list """
+    prompt_account = _prompt_email_account if channel == 'Email' else _prompt_telegram_account
+    accounts = list(accounts)
+    while True:
+        click.echo()
+        for idx, account in enumerate(accounts):
+            click.echo(f'  {channel} #{idx + 1}: {_account_label(channel, account)}')
+        choice = click.prompt(
+            _t('n = neu, a = ändern, l = löschen, Enter = fertig',
+               'n = new, c = change, r = remove, Enter = done'),
+            default='', show_default=False).strip().lower()
+        if not choice:
+            return accounts
+        if choice == 'n':
+            accounts.append(prompt_account())
+            continue
+        if choice not in ('a', 'c', 'l', 'r') or not accounts:
+            continue
+
+        idx = 0
+        if len(accounts) > 1:
+            idx = click.prompt(_t('Welche Nummer?', 'Which number?'),
+                               type=click.IntRange(1, len(accounts))) - 1
+        if choice in ('a', 'c'):
+            accounts[idx] = prompt_account(accounts[idx])
+            continue
+        label = _account_label(channel, accounts[idx])
+        if _confirm(_t(f'{channel} #{idx + 1} ({label}) wirklich löschen?',
+                       f'Really remove {channel} #{idx + 1} ({label})?')):
+            del accounts[idx]
+            if idx < len(accounts):
+                click.secho(_t(
+                    f'Achtung: Die folgenden Konten rücken eine Nummer auf. Prüfe in der '
+                    f'Oberfläche alle Alarme, die {channel} #{idx + 1} oder höher nutzen.',
+                    f'Note: the following accounts move up by one number. Check all alerts '
+                    f'that use {channel} #{idx + 1} or higher in the user interface.'),
+                    fg='yellow')
+
+
 @cli.command()
 @click.pass_context
 def reconfig(ctx):
-    """ interactively (re)configure Email/Telegram notification credentials.
-
-        Replaces the entire stored account list for a channel with the one
-        entered here - if a channel already has multiple accounts
-        configured, running this collapses it down to one.
+    """ interactively set up Email/Telegram notifications: add, change or
+        remove accounts.
     """
     # prompts/messages in the user's language (see _detect_lang) - this
     # command is what a non-technical user hits during install.sh
@@ -362,22 +432,19 @@ def reconfig(ctx):
             status = _t('nicht eingerichtet', 'not set up')
         click.echo(f'\n{channel}: {status}')
 
-        if not _confirm(_t(f'{channel} jetzt einrichten?', f'Set up {channel} now?')):
-            continue
+        if existing:
+            if not _confirm(_t(f'{channel} jetzt ändern?', f'Change {channel} now?')):
+                continue
+            accounts = _edit_accounts(channel, existing)
+            if accounts == existing:
+                continue
+        else:
+            if not _confirm(_t(f'{channel} jetzt einrichten?', f'Set up {channel} now?')):
+                continue
+            accounts = [_prompt_email_account() if channel == 'Email'
+                        else _prompt_telegram_account()]
 
-        if channel == 'Email':
-            account = {
-                'server': click.prompt(_t('SMTP-Server (z.B. smtp.gmail.com)',
-                                          'SMTP server (e.g. smtp.gmail.com)')),
-                'login': click.prompt(_t('Benutzername', 'Username')),
-                'pwd': click.prompt(_t('Passwort', 'Password'), hide_input=True),
-                'from': click.prompt(_t('Absenderadresse', 'Sender address')),
-                'to': click.prompt(_t('Empfängeradresse', 'Recipient address')),
-            }
-        else:  # 'Telegram'
-            account = _prompt_telegram_account()
-
-        db.set_notification_config(users_db, channel, [account])
+        db.set_notification_config(users_db, channel, accounts)
         click.echo(_t(f'{channel}-Konfiguration gespeichert.', f'{channel} configuration saved.'))
         changed = True
 
@@ -413,6 +480,65 @@ def reconfig(ctx):
                       'wirksam wird.',
                       '\nRestart aquaPi for the new notification configuration to take '
                       'effect.'))
+
+
+@cli.command('test-notify')
+@click.option('--check-only', is_flag=True, help='Only check the accounts, send nothing.')
+@click.pass_context
+def test_notify(ctx, check_only):
+    """ check all Email/Telegram accounts and send a test message to each.
+
+        For Telegram, shows which bot writes to which chat, and whether it
+        is allowed to. Exit code 1 if any account doesn't work.
+    """
+    from .driver.DriverText import send_test_message, telegram_chat_status
+
+    def failed(text: str, ex: Exception) -> None:
+        # str() of a KeyError, e.g. for an incomplete account, says little
+        click.secho(f'  {text}: {str(ex) if str(ex) and not isinstance(ex, KeyError) else repr(ex)}',
+                    fg='red')
+
+    found = False
+    all_ok = True
+    for channel in db.NOTIFICATION_CHANNELS:
+        accounts = db.get_notification_config(ctx.obj['users_db'], channel) or []
+        for idx, account in enumerate(accounts):
+            found = True
+            click.echo(f'\n{channel} #{idx + 1}: {_account_label(channel, account)}')
+
+            if channel == 'Telegram':
+                try:
+                    info = telegram_chat_status(account)
+                except Exception as ex:
+                    failed(_t('Prüfung fehlgeschlagen', 'Check failed'), ex)
+                    all_ok = False
+                    continue
+                members = ('' if info['members'] is None else
+                           _t(f', {info["members"]} Mitglieder', f', {info["members"]} members'))
+                click.echo(f'  Bot:  @{info["bot"]} ({info["status"]})')
+                click.echo(f'  Chat: "{info["title"]}" ({info["type"]}{members}, '
+                           f'ID {account["chat_id"]})')
+                if not info['may_write']:
+                    click.secho(_t('  Laut Telegram darf der Bot hier nicht schreiben.',
+                                   '  According to Telegram, the bot may not write here.'), fg='red')
+                    all_ok = False
+
+            if check_only:
+                continue
+            try:
+                send_test_message(channel, account, _t(
+                    'aquaPi Testnachricht: Benachrichtigungen funktionieren.',
+                    'aquaPi test message: notifications work.'))
+                click.secho(_t('  Testnachricht gesendet', '  Test message sent'), fg='green')
+            except Exception as ex:
+                failed(_t('Senden fehlgeschlagen', 'Sending failed'), ex)
+                all_ok = False
+
+    if not found:
+        click.echo(_t('Es sind keine Benachrichtigungen eingerichtet (./manage reconfig).',
+                      'No notifications are set up (./manage reconfig).'))
+    if not all_ok:
+        ctx.exit(1)
 
 
 _SERVICE_UNIT_PATH = '/etc/systemd/system/aquapi.service'

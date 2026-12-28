@@ -45,6 +45,7 @@ setzen `FLASK_APP=aquaPi` und starten `flask run`; Optionen (beide Skripte ident
 ./manage restore <ARCHIV>           # Backup zurückspielen (überschreibt laufende Datenbanken!)
 ./manage init-admin                 # ersten Admin-Account anlegen + Passwort anzeigen (nur ohne Benutzer)
 ./manage reconfig                   # Email-/Telegram-Benachrichtigungen interaktiv einrichten
+./manage test-notify                # Testnachricht an alle Email-/Telegram-Konten (--check-only: nur prüfen)
 ./manage service-unit --install     # systemd-Services aquapi + questdb anlegen, aktivieren, starten (sudo)
 ```
 

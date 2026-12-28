@@ -412,6 +412,130 @@ def test_reconfig_warns_but_does_not_fail_if_restart_itself_fails(
     assert telegram_cfg[0]['chat_name'] == 'My Chat'
 
 
+# --- reconfig with existing accounts ---------------------------------------------
+
+def _email(to):
+    return {'server': 's', 'login': 'l', 'pwd': 'geheim', 'from': 'a@x.test', 'to': to}
+
+
+def _chat(name, chat_id):
+    return {'bot_token': '12345:token', 'chat_name': name, 'chat_id': chat_id}
+
+
+@pytest.fixture
+def accounts(instance_dir):
+    """ 2 emails, 3 chats; returns a function to read them again """
+    users_db = str(instance_dir / 'users.sqlite')
+    db.set_notification_config(users_db, 'Email', [_email('eins@x.test'), _email('zwei@x.test')])
+    db.set_notification_config(users_db, 'Telegram', [_chat('A', 1), _chat('B', 2), _chat('C', 3)])
+    return lambda channel: db.get_notification_config(users_db, channel)
+
+
+def test_reconfig_adds_an_account(runner, instance_dir, accounts, telegram):
+    telegram.updates = [_group_update('aquaPi')]
+    result = _invoke(runner, instance_dir, ['reconfig'],
+                     input='n\nj\nn\n12345:token\n\n\n\n')
+    assert result.exit_code == 0, result.output
+    assert [a['chat_name'] for a in accounts('Telegram')] == ['A', 'B', 'C', 'Aquarium']
+    assert len(accounts('Email')) == 2
+
+
+def test_reconfig_changes_one_chat_and_keeps_its_token(runner, instance_dir, accounts, telegram):
+    telegram.updates = [_group_update('aquaPi', chat_id=-100777, title='B')]
+    # change #2, keep the token, message sent, accept the chat, done
+    result = _invoke(runner, instance_dir, ['reconfig'], input='n\nj\na\n2\n\n\n\n\n')
+    assert result.exit_code == 0, result.output
+    assert accounts('Telegram') == [_chat('A', 1), _chat('B', -100777), _chat('C', 3)]
+
+
+def test_reconfig_changes_one_email(runner, instance_dir, accounts):
+    # change #1: keep all but the recipient
+    result = _invoke(runner, instance_dir, ['reconfig'],
+                     input='j\na\n1\n\n\n\n\nneu@x.test\n\nn\n')
+    assert result.exit_code == 0, result.output
+    assert accounts('Email') == [_email('neu@x.test'), _email('zwei@x.test')]
+    assert 'geheim' not in result.output
+
+
+def test_reconfig_removes_one_account_after_confirmation(runner, instance_dir, accounts):
+    result = _invoke(runner, instance_dir, ['reconfig'], input='n\nj\nl\n2\n\nl\n2\nj\n\n')
+    assert result.exit_code == 0, result.output
+    assert [a['chat_name'] for a in accounts('Telegram')] == ['A', 'C']
+    assert 'rücken eine Nummer auf' in result.output
+
+
+def test_reconfig_menu_without_change_saves_nothing(runner, instance_dir, accounts):
+    result = _invoke(runner, instance_dir, ['reconfig'], input='j\n\nj\nx\n\n')
+    assert result.exit_code == 0
+    assert 'Keine Änderungen vorgenommen.' in result.output
+    assert '12345:token' not in result.output
+
+
+# --- test-notify --------------------------------------------------------------------
+
+class _FakeChats:
+    """ Telegram API with one group; 'member' is our bot's membership """
+    def __init__(self, member, may_send=True, send_error=None, type_='supergroup'):
+        self.sent = []
+        self.send_error = send_error
+        self.results = {
+            'getMe': {'id': 7, 'username': 'aqua_bot'},
+            'getChat': {'type': type_, 'title': 'Aquarium',
+                        'permissions': {'can_send_messages': may_send}},
+            'getChatMemberCount': 4,
+            'getChatMember': member}
+
+    def __call__(self, url, json=None, timeout=None):
+        api = url.rsplit('/', 1)[1]
+        if api == 'sendMessage':
+            if self.send_error:
+                return _FakeResponse({'ok': False, 'error_code': 400,
+                                      'description': self.send_error})
+            self.sent.append(json['text'])
+            return _FakeResponse({'ok': True, 'result': {}})
+        return _FakeResponse({'ok': True, 'result': self.results[api]})
+
+
+@pytest.mark.parametrize('member,may_send,type_,ok', [
+    ({'status': 'member'}, True, 'supergroup', True),
+    ({'status': 'member'}, False, 'supergroup', False),
+    ({'status': 'administrator'}, False, 'supergroup', True),
+    ({'status': 'administrator', 'can_post_messages': False}, True, 'channel', False),
+    ({'status': 'restricted', 'can_send_messages': False}, True, 'supergroup', False),
+    ({'status': 'restricted', 'can_send_messages': True}, True, 'supergroup', True),
+    ({'status': 'kicked'}, True, 'supergroup', False),
+])
+def test_telegram_chat_status(monkeypatch, member, may_send, type_, ok):
+    monkeypatch.setattr(dt_mod.requests, 'post', _FakeChats(member, may_send, type_=type_))
+    assert dt_mod.telegram_chat_status(_chat('A', 1))['may_write'] == ok
+
+
+def test_test_notify_reports_each_account(runner, instance_dir, accounts, monkeypatch):
+    chats = _FakeChats({'status': 'member'}, send_error='not enough rights')
+    monkeypatch.setattr(dt_mod.requests, 'post', chats)
+    mails = []
+    monkeypatch.setattr(dt_mod.DriverEmail, '_send', lambda self, text, urgent: mails.append(text))
+    result = _invoke(runner, instance_dir, ['test-notify'])
+    assert result.exit_code == 1
+    assert len(mails) == 2 and result.output.count('Testnachricht gesendet') == 2
+    assert result.output.count('not enough rights') == 3
+    assert '@aqua_bot (member)' in result.output and '4 Mitglieder' in result.output
+    assert '12345:token' not in result.output and 'geheim' not in result.output
+
+
+def test_test_notify_check_only_sends_nothing(runner, instance_dir, accounts, monkeypatch):
+    chats = _FakeChats({'status': 'member'})
+    monkeypatch.setattr(dt_mod.requests, 'post', chats)
+    monkeypatch.setattr(dt_mod.DriverEmail, '_send', lambda *args, **kwargs: 1 / 0)
+    result = _invoke(runner, instance_dir, ['test-notify', '--check-only'])
+    assert result.exit_code == 0 and not chats.sent
+
+
+def test_test_notify_without_accounts(runner, instance_dir):
+    result = _invoke(runner, instance_dir, ['test-notify'])
+    assert result.exit_code == 0 and 'keine Benachrichtigungen' in result.output
+
+
 # --- service-unit --------------------------------------------------------------
 
 def test_service_unit_renders_expected_content(runner, instance_dir):

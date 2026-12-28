@@ -88,7 +88,6 @@ class MachineRoom:
         wiring_base, _ = path.splitext(path.basename(wiring_file))
         self.globals['DEFAULT_CONFIG'] = wiring_base
 
-        self.globals['CUSTOM_CFG'] = cfg_file
         self.globals['BUS_WIRING'] = wiring_file
 
         # Email/Telegram credentials live in the users SQLite DB (table
@@ -204,20 +203,6 @@ class MachineRoom:
         if self._backup_timer:
             self._backup_timer.cancel()
             self._backup_timer = None
-
-        # write changed data (onyl our!) back to self.globals['CUSTOM_CFG']
-        # thus, load from file, update our dynamic keys, then write back
-        custom_cfg: dict[str, str] = {}
-        cfg_file = self.globals['CUSTOM_CFG']
-        if path.exists(cfg_file):
-            with open(cfg_file, 'r', encoding='utf8') as f_in:
-                custom_cfg = json.load(f_in)
-        if 'Telegram' in custom_cfg:
-            for idx in range(len(custom_cfg['Telegram'])):
-                custom_cfg['Telegram'][idx].update(self.globals['Telegram'][idx])
-        if custom_cfg:
-            with open(cfg_file, 'w', encoding='utf8') as p:
-                p.write(json.dumps(custom_cfg, indent=2))
 
         if self.bus:
             self.save_nodes(self.bus)

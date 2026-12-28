@@ -67,6 +67,27 @@ def test_config_json_global_keys_are_reimported_every_start(tmp_path):
         mr2.bus.teardown()
 
 
+def test_config_json_edited_while_running_does_not_disturb_shutdown(tmp_path):
+    """ shutdown() used to write old values back, and failed before saving
+        the wiring if a Telegram entry had been added meanwhile
+    """
+    cfg_path = tmp_path / 'config.json'
+    cfg_path.write_text(json.dumps({'Telegram': [{'chat_name': 'old'}]}), encoding='utf8')
+    mr = MachineRoom({'INSTANCE_PATH': str(tmp_path), 'DEFAULT_CONFIG': 'pytest'})
+    edited = json.dumps({'Telegram': [{'chat_name': 'new'}, {'chat_name': 'added'}]})
+    cfg_path.write_text(edited, encoding='utf8')
+    mr.bus.get_node('wasser').interval = 123
+
+    mr.shutdown()
+
+    assert cfg_path.read_text(encoding='utf8') == edited
+    bus = db.load_wiring(mr.globals['BUS_WIRING'])
+    try:
+        assert bus.get_node('wasser').interval == 123
+    finally:
+        bus.teardown()
+
+
 def test_fresh_start_without_any_legacy_files_creates_default_wiring(tmp_path):
     instance_path = str(tmp_path)
     # DEFAULT_CONFIG must be anything other than 'wiring' (the maintainer's

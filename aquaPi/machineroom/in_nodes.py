@@ -28,6 +28,8 @@ class InputNode(PortDriverMixin, BusNode, ABC):
     _DRIVER_BASE = InDriver
     _PORT_CAPABILITY = 'reading data'
     FAULT_AFTER = 300.0     # [s] of read errors until dependent outputs switch off
+    RETRY_INTERVAL = 30.0   # [s] max. interval while reading fails, so that
+                            # FAULT_AFTER is met with any interval setting
 
     def __init__(self, name: str, port: str,
                  interval: float = 0.5, _cont: bool = False):
@@ -153,7 +155,8 @@ class InputNode(PortDriverMixin, BusNode, ABC):
             # on top of the configured interval every single cycle. If a
             # read overran by more than a full interval, skip the missed
             # tick(s) instead of bursting to catch up.
-            next_run += self.interval
+            next_run += (self.interval if failing_since is None
+                         else min(self.interval, self.RETRY_INTERVAL))
             now = time.time()
             if next_run < now:
                 next_run = now

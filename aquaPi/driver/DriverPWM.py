@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 import logging
-from os import path
-from time import sleep
+from os import access, path, W_OK
+from time import monotonic, sleep
 
 try:
     from RPi.GPIO import gpio_function  # type: ignore[import-untyped]
@@ -11,7 +11,7 @@ except (RuntimeError, ModuleNotFoundError):
     def gpio_function(_: int):
         return 0
 
-from .base import (OutDriver, IoPort, PortFunc, PinFunc, is_raspi, gpio_deps)
+from .base import (OutDriver, DriverError, IoPort, PortFunc, PinFunc, is_raspi, gpio_deps)
 
 
 log = logging.getLogger('driver.DriverPWM')
@@ -27,6 +27,7 @@ class DriverPWM(OutDriver):
     _BUS = 'PWM'
     PWMCHIP = '/sys/class/pwm/pwmchip0'
     PERIOD_NS = 3333333     # 300 Hz
+    READY_TIMEOUT = 15.0    # [s] generous, a Pi Zero is very busy during boot
 
     @staticmethod
     def find_ports() -> dict[str, IoPort]:
@@ -59,6 +60,7 @@ class DriverPWM(OutDriver):
         super().__init__(cfg, func)
         self._channel: int = int(cfg['channel'])
         self._pin: int = int(cfg['pin'])
+        self._ready: bool = False
 
         if self._fake:
             self.name = self._mark_fake(f'PWM {self._channel} @ pin {self._pin}')
@@ -68,16 +70,33 @@ class DriverPWM(OutDriver):
 
             if not path.exists(self._pwmchannel):
                 log.debug('Creating sysfs PWM channel %d ...', self._channel)
-                self._sysfs_write(path.join(self.PWMCHIP, 'export'), self._channel)
-                sleep(.5)  # somebody (kernel?) needs a bit of time to finish it!
-                if not path.exists(self._pwmchannel):
-                    log.fatal('Unable to create sysfs PWM channel %d', self._channel)
-                log.debug('Created sysfs PWM channel %d', self._channel)
+                export = path.join(self.PWMCHIP, 'export')
+                self._wait_writable([export])
+                self._sysfs_write(export, self._channel)
+            # also needed if the channel exists already: a previous process
+            # may have exported it just before it ended
+            self._wait_writable([path.join(self._pwmchannel, attr)
+                                 for attr in ('period', 'duty_cycle', 'enable')])
 
             self._sysfs_write(path.join(self._pwmchannel, 'period'), self.PERIOD_NS)
             self._sysfs_write(path.join(self._pwmchannel, 'enable'), 0)
+            self._ready = True
 
         self.write(0)
+
+    @classmethod
+    def _wait_writable(cls, files: list[str]) -> None:
+        """ The kernel creates sysfs PWM files writable for root only. A udev
+            rule then hands them to group gpio, from a shell script running
+            asynchronously - during boot this can take seconds.
+        """
+        start = monotonic()
+        while pending := [f for f in files if not access(f, W_OK)]:
+            if monotonic() - start > cls.READY_TIMEOUT:
+                raise DriverError(f'sysfs PWM not writable after {cls.READY_TIMEOUT:.0f} s: '
+                                  + ', '.join(pending))
+            sleep(.05)
+        log.debug('sysfs PWM files ready after %.2f s', monotonic() - start)
 
     @staticmethod
     def _sysfs_write(file: str, value: int) -> None:
@@ -85,7 +104,8 @@ class DriverPWM(OutDriver):
             f.write(str(value))
 
     def _do_close(self) -> None:
-        if not self._fake:
+        # _ready: nothing to switch off if __init__ failed halfway
+        if not self._fake and self._ready:
             self._sysfs_write(path.join(self._pwmchannel, 'enable'), 0)
             log.debug('Disabled sysfs PWM channel %d', self._channel)
 

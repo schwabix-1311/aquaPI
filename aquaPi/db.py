@@ -1103,7 +1103,8 @@ def _notify_startup_failures(failures: list[str]) -> bool:
 
 def notify_all_channels(text: str, urgent: bool = False) -> bool:
     """ send a message via every configured Email/Telegram channel,
-        returns True if at least one could be reached.
+        returns True if there is any. Without a connection they are sent
+        later, see DriverText.Outbox.
         'urgent' marks emails as high priority.
     """
     from .driver import driver_config, IoRegistry

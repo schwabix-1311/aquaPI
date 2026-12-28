@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 
+from collections import deque
+from datetime import datetime
 import logging
-from socket import gaierror, gethostname
+from socket import gethostname
 import smtplib
+from threading import Condition, Thread
+import time
 from email.message import EmailMessage
-from typing import Any
+from typing import Any, Callable
 import requests
 
 from . import driver_config
@@ -13,6 +17,8 @@ from .base import (OutDriver, IoPort, PortFunc, DriverConfigError)
 
 log = logging.getLogger('driver.DriverText')
 
+NET_TIMEOUT = 15    # [s], e.g. a mail server that doesn't answer
+
 
 def _host_label() -> str:
     """ short hostname for tagging outgoing messages, e.g. 'aquapi2' -
@@ -20,6 +26,82 @@ def _host_label() -> str:
         several share an inbox or Telegram chat
     """
     return gethostname().split('.')[0]
+
+
+class Outbox:
+    """ Messages that could not be sent, e.g. without internet connection.
+        A thread retries them until they get through or are too old. They
+        are kept in memory only, i.e. lost when aquaPi stops.
+    """
+
+    MAX_AGE = 24 * 60 * 60      # [s]
+    MAX_CNT = 100               # then the oldest is dropped
+    FIRST_DELAY = 60.0          # [s], doubled after each failure ...
+    MAX_DELAY = 600.0           # ... up to this
+
+    def __init__(self):
+        self._queue: deque = deque()
+        self._cond = Condition()
+        self._thread: Thread | None = None
+
+    def add(self, name: str, text: str, send: Callable[[str], None]) -> None:
+        """ queue a message; 'send' must raise if it fails """
+        with self._cond:
+            if len(self._queue) >= self.MAX_CNT:
+                log.error('Too many unsent messages, dropping the oldest')
+                self._queue.popleft()
+            self._queue.append((time.time(), name, text, send))
+            if not self._thread:
+                self._thread = Thread(name='outbox', target=self._run, daemon=True)
+                self._thread.start()
+
+    def _run(self) -> None:
+        delay = self.FIRST_DELAY
+        while True:
+            time.sleep(delay)
+            sent_any = self._retry()
+            delay = self.FIRST_DELAY if sent_any else min(2 * delay, self.MAX_DELAY)
+            with self._cond:
+                if not self._queue:
+                    self._thread = None
+                    return
+
+    def _retry(self) -> bool:
+        """ try each message once, returns True if any was sent """
+        with self._cond:
+            pending = list(self._queue)
+        sent_any = False
+        offline = set()     # keep the order, and don't wait for each timeout
+        for item in pending:
+            created, name, text, send = item
+            if name in offline:
+                continue
+            stamp = datetime.fromtimestamp(created).strftime('%d.%m. %H:%M')
+            try:
+                send(f'{text}\n(verspätet gesendet, Meldung von {stamp})')
+                log.warning('%s: sent the delayed message of %s', name, stamp)
+                sent_any = True
+            except Exception as ex:
+                if not _is_permanent(ex) and time.time() - created < self.MAX_AGE:
+                    offline.add(name)
+                    continue
+                log.error('%s: giving up on the message of %s: %r', name, stamp, ex)
+            with self._cond:
+                if item in self._queue:
+                    self._queue.remove(item)
+        return sent_any
+
+
+def _is_permanent(ex: Exception) -> bool:
+    """ will sending fail again, e.g. due to a wrong password? """
+    if isinstance(ex, smtplib.SMTPRecipientsRefused):
+        return all(code >= 500 for code, _ in ex.recipients.values())
+    if isinstance(ex, smtplib.SMTPResponseException):
+        return ex.smtp_code >= 500
+    return not isinstance(ex, OSError)      # incl. those of smtplib and requests
+
+
+outbox = Outbox()
 
 
 # ========== text (Email/Telegram) ==========
@@ -40,6 +122,16 @@ class DriverText(OutDriver):
             message's 1st line), no extra line - see _host_label()
         """
         return f'[{_host_label()}] {line}'
+
+    def _send_or_queue(self, text: str, send: Callable[[str], None]) -> None:
+        try:
+            send(text)
+        except Exception as ex:
+            if _is_permanent(ex):
+                log.error('%s failed to send a message: %r', self.name, ex)
+            else:
+                log.error('%s can not send a message now, will retry: %r', self.name, ex)
+                outbox.add(self.name, text, send)
 
     # pylint: disable-next=arguments-renamed
     def write(self, subj_text: str) -> None:
@@ -76,19 +168,19 @@ class DriverEmail(DriverText):
                 raise DriverConfigError()
 
             try:
-                with smtplib.SMTP(cfg['server']) as smtp:
+                with smtplib.SMTP(cfg['server'], timeout=NET_TIMEOUT) as smtp:
                     # smtp.set_debuglevel(1)
                     smtp.starttls()
                     smtp.login(cfg['login'], cfg['pwd'])
 
-            except gaierror:
-                log.error("There's no connection to the internet, thus no email")
-                return io_ports
-
             except Exception as ex:
-                log.error(str(ex))
-                raise DriverConfigError('Email failure! Check error message:'
-                                        + str(ex)) from ex
+                if not _is_permanent(ex):
+                    # e.g. a router starting slower than we do
+                    log.error('The email server can not be reached now: %r', ex)
+                else:
+                    log.error(str(ex))
+                    raise DriverConfigError('Email failure! Check error message:'
+                                            + str(ex)) from ex
 
             port_name = f'Email #{idx + 1}'
             io_ports[port_name] = IoPort(PortFunc.Tout,
@@ -114,26 +206,27 @@ class DriverEmail(DriverText):
         """ 1st line is used as subject, rest is body
             If only single line, body will repeat the subject.
         """
+        log.verbose('%s -> %r', self.name, subj_text)
+        urgent = self.urgent
+        self._send_or_queue(subj_text, lambda text: self._send(text, urgent))
+        self._val = subj_text
+
+    def _send(self, subj_text: str, urgent: bool) -> None:
         msg = EmailMessage()
         subject, _, body = subj_text.partition('\n')
         msg['Subject'] = self._host_tag(subject)
         msg.set_content(body if '\n' in subj_text else subject)
         msg['From'] = self.cfg["from"]
         msg['To'] = self.cfg["to"]
-        if self.urgent:
+        if urgent:
             msg['Importance'] = 'high'      # Outlook
             msg['X-Priority'] = '1'         # Thunderbird & others
 
-        log.verbose('%s -> %r', self.name, subj_text)
-        try:
-            with smtplib.SMTP(self.cfg['server']) as smtp:
-                # smtp.set_debuglevel(1)
-                smtp.starttls()
-                smtp.login(self.cfg['login'], self.cfg['pwd'])
-                smtp.send_message(msg)
-        except Exception:
-            log.exception('%s failed to send email', self.name)
-        self._val = subj_text
+        with smtplib.SMTP(self.cfg['server'], timeout=NET_TIMEOUT) as smtp:
+            # smtp.set_debuglevel(1)
+            smtp.starttls()
+            smtp.login(self.cfg['login'], self.cfg['pwd'])
+            smtp.send_message(msg)
 
 
 def telegram_url(bot_token: str) -> str:
@@ -179,9 +272,18 @@ class DriverTelegram(DriverText):
 
     @staticmethod
     def _bot_request(url: str, api: str, json: dict | None = None) -> Any:
-        res = requests.post(f"{url}{api}", json=json, timeout=10).json()
+        try:
+            res = requests.post(f"{url}{api}", json=json, timeout=10).json()
+        except requests.exceptions.RequestException as ex:
+            # 'from None', as the original has the URL with the bot token,
+            # a credential that must not get into the log
+            raise requests.exceptions.ConnectionError(
+                f'Telegram: {type(ex).__name__}') from None
         if not res['ok']:
-            raise DriverConfigError()
+            code = res.get('error_code', 0)
+            if code == 429 or code >= 500:
+                raise requests.exceptions.ConnectionError(f'Telegram: error {code}')
+            raise DriverConfigError(f'Telegram refused: error {code}')
         return res['result']
 
     @staticmethod
@@ -202,8 +304,7 @@ class DriverTelegram(DriverText):
             try:
                 DriverTelegram._bot_request(url, 'getMe')
             except requests.exceptions.ConnectionError:
-                log.error("There's no connection to the internet, thus no Telegram")
-                return io_ports
+                log.error('Telegram can not be reached now')
 
             except DriverConfigError:
                 # never log the token itself, it's a credential
@@ -248,12 +349,10 @@ class DriverTelegram(DriverText):
     def write(self, subj_text: str) -> None:
         """ all lines are sent as one message
         """
-        try:
-            payload = {"chat_id": self.cfg['chat_id'],
-                       'text': self._host_tag(subj_text)}
-            res = DriverTelegram._bot_request(self.cfg['url'], 'sendMessage', json=payload)
-            log.verbose('%s -> %r : %r', self.name, subj_text, res)
-        except Exception:
-            log.exception('%s failed to send Telegram message with error: ', self.name)
-
+        self._send_or_queue(subj_text, self._send)
         self._val = subj_text
+
+    def _send(self, text: str) -> None:
+        payload = {"chat_id": self.cfg['chat_id'], 'text': self._host_tag(text)}
+        res = DriverTelegram._bot_request(self.cfg['url'], 'sendMessage', json=payload)
+        log.verbose('%s -> %r : %r', self.name, text, res)

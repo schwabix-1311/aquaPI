@@ -1098,12 +1098,13 @@ def _notify_startup_failures(failures: list[str]) -> bool:
     text = ('aquaPi: %d node(s) do not work since startup. Outputs depending '
             'on them are switched off:\n' % len(failures)
             + '\n'.join(failures))
-    return notify_all_channels(text)
+    return notify_all_channels(text, urgent=True)
 
 
-def notify_all_channels(text: str) -> bool:
+def notify_all_channels(text: str, urgent: bool = False) -> bool:
     """ send a message via every configured Email/Telegram channel,
-        returns True if at least one could be reached
+        returns True if at least one could be reached.
+        'urgent' marks emails as high priority.
     """
     from .driver import driver_config, IoRegistry
     from .driver.base import OutDriver, PortFunc
@@ -1116,6 +1117,8 @@ def notify_all_channels(text: str) -> bool:
             try:
                 driver = IoRegistry.get().driver_factory(port_name)
                 if isinstance(driver, OutDriver) and driver.func == PortFunc.Tout:
+                    if hasattr(driver, 'urgent'):
+                        driver.urgent = urgent
                     driver.write(text)
                     log.verbose('Notified via %s', port_name)
                     notified = True

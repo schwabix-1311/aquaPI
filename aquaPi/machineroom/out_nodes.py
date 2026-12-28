@@ -60,15 +60,11 @@ class DeviceNode(PortDriverMixin, BusListener, ABC):
 
     def on_fault(self) -> None:
         log.error('%s: no valid input, switching off', self.id)
-        if not self.port_error:
-            self.alert = ('Sensor error!', 'err')
         self._switch_off()
 
     def on_fault_end(self) -> None:
         # the data that ended the fault also sets our new state
         log.warning('%s: input is valid again', self.id)
-        if not self.port_error:
-            self.alert = None
 
     @abstractmethod
     def _switch_off(self) -> None:

@@ -4,12 +4,14 @@
 
 import json
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
 from aquaPi import db
 from aquaPi.api import _validate_fields
-from aquaPi.driver import DriverError, IoRegistry, PortFunc
+from aquaPi.driver import DriverText
+from aquaPi.driver import DriverError, IoRegistry, PortFunc, driver_config
 from aquaPi.machineroom.aux_nodes import MaxAux
 from aquaPi.machineroom.ctrl_nodes import MinimumCtrl, PidCtrl
 from aquaPi.machineroom.in_nodes import AnalogInput
@@ -94,7 +96,7 @@ def test_missing_sensor_switches_outputs_off_and_stays_wired(wiring, load, messa
     assert not bus.get_node('relais').data
     assert not bus.get_node('relais')._driver._val
     assert bus.get_node('heizstab').data == 0
-    assert bus.get_node('relais').alert == ('Sensor error!', 'err')
+    assert bus.get_node('relais').shown_alert == ('Sensor error!', 'err')
     assert len(messages) == 1 and 'wasser' in messages[0]
 
 
@@ -169,7 +171,8 @@ def test_faulty_node_can_be_deleted(wiring, load, messages):
 
 def test_read_errors_switch_off_only_after_a_while(monkeypatch):
     sent = []
-    monkeypatch.setattr(db, 'notify_all_channels', sent.append)
+    monkeypatch.setattr(db, 'notify_all_channels',
+                        lambda text, urgent: sent.append((text, urgent)))
     monkeypatch.setattr(AnalogInput, 'FAULT_AFTER', .5)
     bus = MsgBus()
     sensor = AnalogInput('S', '', 0, '°C', interval=.1)
@@ -177,6 +180,8 @@ def test_read_errors_switch_off_only_after_a_while(monkeypatch):
     ctrl = MinimumCtrl('C', 's', 25.0, hysteresis=0)
     out = SwitchDevice('O', 'c', '')
     works = sensor.read
+    seen = set()
+    changes = bus.subscribe_changes()
     try:
         for node in (out, ctrl, sensor):
             node.plugin(bus)
@@ -184,19 +189,28 @@ def test_read_errors_switch_off_only_after_a_while(monkeypatch):
 
         def fail():
             raise OSError('I2C')
+        while not changes.empty():
+            changes.get()
         monkeypatch.setattr(sensor, 'read', fail)
         time.sleep(.3)
+        while not changes.empty():
+            seen.add(changes.get())
+        assert 's' in seen      # shown at once, not only when switching off
+        assert ctrl.shown_alert == ('LOW', 'err')
         assert out.data and sensor.alert == ('Read error!', 'err')
         assert not sent
         _wait_for(lambda: not out.data)
         _wait_for(lambda: sent)
+        assert ctrl.shown_alert == out.shown_alert == ('Sensor error!', 'err')
+        assert sensor.shown_alert == ('Read error!', 'err')
         time.sleep(.3)
-        assert len(sent) == 1 and 'keine Messwerte' in sent[0]
+        assert len(sent) == 1 and 'keine Messwerte' in sent[0][0] and sent[0][1]
 
         monkeypatch.setattr(sensor, 'read', works)
         _wait_for(lambda: out.data)
-        assert out.alert is None and not ctrl.faulty
+        assert out.shown_alert is None and ctrl.shown_alert == ('LOW', 'err')
         _wait_for(lambda: len(sent) == 2)
+        assert not sent[1][1]       # good news isn't urgent
     finally:
         bus.teardown()
 
@@ -232,3 +246,19 @@ def test_time_without_data_does_not_count_for_the_pid():
     bus.post(MsgData('s', 24.0))
     assert out.data == 40
     bus.teardown()
+
+
+@pytest.mark.parametrize('urgent', [True, False])
+def test_urgent_emails_have_high_priority(monkeypatch, urgent):
+    smtp = MagicMock()
+    monkeypatch.setattr(DriverText.smtplib, 'SMTP', smtp)
+    cfg = {'server': 's', 'login': 'l', 'pwd': 'p', 'from': 'a@b.test', 'to': 'c@d.test'}
+    driver = DriverText.DriverEmail(cfg, PortFunc.Tout)
+    monkeypatch.setitem(driver_config, 'Email', [cfg])
+    monkeypatch.setitem(driver_config, 'Telegram', [])
+    monkeypatch.setattr(IoRegistry.get(), 'driver_factory', lambda port: driver)
+    monkeypatch.setattr(IoRegistry.get(), 'driver_destruct', lambda port, drv: None)
+
+    assert db.notify_all_channels('Hilfe', urgent=urgent)
+    msg = smtp.return_value.__enter__.return_value.send_message.call_args[0][0]
+    assert (msg['Importance'], msg['X-Priority']) == (('high', '1') if urgent else (None, None))

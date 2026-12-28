@@ -192,8 +192,8 @@ def _node_to_dict(node) -> dict:
     item['type'] = type(node).__name__
     item['role'] = str(node.ROLE).rsplit('.', 1)[1]
 
-    if hasattr(node, 'alert') and node.alert:
-        item['alert'] = node.alert
+    if node.shown_alert:
+        item['alert'] = node.shown_alert
 
     return item
 

@@ -108,6 +108,7 @@ class DriverEmail(DriverText):
     def __init__(self, cfg: dict[str, str], func: PortFunc):
         super().__init__(cfg, func)
         self.name = f'Email({cfg["to"]})'
+        self.urgent = False     # mark emails as high priority
 
     def write(self, subj_text: str) -> None:
         """ 1st line is used as subject, rest is body
@@ -119,6 +120,9 @@ class DriverEmail(DriverText):
         msg.set_content(body if '\n' in subj_text else subject)
         msg['From'] = self.cfg["from"]
         msg['To'] = self.cfg["to"]
+        if self.urgent:
+            msg['Importance'] = 'high'      # Outlook
+            msg['X-Priority'] = '1'         # Thunderbird & others
 
         log.verbose('%s -> %r', self.name, subj_text)
         try:

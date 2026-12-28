@@ -331,6 +331,16 @@ class BusNode(ABC):
         """
         return self._fault or any(rcv in self._faulty_inputs for rcv in self.receives)
 
+    @property
+    def shown_alert(self) -> tuple[str, str] | None:
+        """ what the dashboard shows: our own alert, unless invalid input
+            makes it (and our data) meaningless
+        """
+        if self.faulty and not self._fault \
+                and self.ROLE in (BusRole.CTRL, BusRole.AUX, BusRole.OUT_ENDP):
+            return ('Sensor error!', 'err')
+        return self.alert
+
     def track_fault(self, msg: Msg) -> None:
         """ called by the bus with each message, before listen() """
         was_faulty = self.faulty

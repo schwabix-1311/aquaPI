@@ -103,10 +103,10 @@ class InputNode(PortDriverMixin, BusNode, ABC):
         raise NotImplementedError()
 
     @staticmethod
-    def _notify(text: str) -> None:
+    def _notify(text: str, urgent: bool) -> None:
         from .. import db   # db imports us
         try:
-            db.notify_all_channels(text)
+            db.notify_all_channels(text, urgent=urgent)
         except Exception:
             log.exception('Failed to notify: %s', text)
 
@@ -131,6 +131,9 @@ class InputNode(PortDriverMixin, BusNode, ABC):
                 if not self.port_error:
                     log.exception('Reader exception')
                     self.alert = ('Read error!', 'err')
+                    if failing_since is None and self._bus:
+                        # we post nothing now, but open dashboards should know
+                        self._bus.report_change(self.id)
                     failing_since = failing_since or time.monotonic()
                     if not self._fault and time.monotonic() - failing_since >= self.FAULT_AFTER:
                         log.error('%s: no valid data for too long, dependent outputs'
@@ -142,7 +145,7 @@ class InputNode(PortDriverMixin, BusNode, ABC):
                     self.post(MsgFault(self.id))
             if notify:
                 # last, sending may take a while
-                self._notify(notify)
+                self._notify(notify, urgent=self._fault)
                 notify = ''
             # sleep against a fixed wall-clock schedule rather than a flat
             # post-read delay, so a slow read() (e.g. DS1820's ~1-2s 1-Wire

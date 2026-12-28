@@ -215,6 +215,30 @@ def test_read_errors_switch_off_only_after_a_while(monkeypatch):
         bus.teardown()
 
 
+def test_long_intervals_do_not_delay_switching_off(monkeypatch):
+    monkeypatch.setattr(db, 'notify_all_channels', lambda text, urgent: True)
+    monkeypatch.setattr(AnalogInput, 'FAULT_AFTER', .5)
+    monkeypatch.setattr(AnalogInput, 'RETRY_INTERVAL', .1)
+    bus = MsgBus()
+    sensor = AnalogInput('S', '', 0, '°C', interval=600)
+    reads = []
+
+    def read():
+        reads.append(1)
+        if len(reads) < 9:
+            raise OSError('I2C')
+        return 20.0
+    monkeypatch.setattr(sensor, 'read', read)
+    try:
+        sensor.plugin(bus)
+        _wait_for(lambda: sensor.faulty)
+        _wait_for(lambda: not sensor.faulty)
+        time.sleep(.3)
+        assert len(reads) == 9      # back to the normal interval
+    finally:
+        bus.teardown()
+
+
 def test_one_faulty_input_of_several_is_enough():
     bus = MsgBus()
     aux = MaxAux('M', {'a', 'b'})

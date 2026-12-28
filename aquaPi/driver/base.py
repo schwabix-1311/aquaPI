@@ -51,7 +51,7 @@ def gpio_deps(*pins: int) -> list[str]:
 
 class DriverError(Exception):
     def __init__(self, msg):
-        super().__init__()
+        super().__init__(msg)
         self.msg: str = msg
 
 

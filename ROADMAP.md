@@ -379,7 +379,19 @@ fine, sort/dedupe later.
 - Split bus - either a headless sub-bus running on a different
   system/location, coupled through bridge nodes; or two full-blown
   aquaPi systems sharing some or all of their bus traffic.
-  **Priority: low.**
+  Concrete use case (2026-12-29): a small sensor-only Pi (a 32-bit Zero W
+  is enough) reads a whole group of DS18B20, the main instance uses them
+  like its own sensors - replaces an ageing pilight/OpenHAB setup. Needs:
+  - bridging a group of nodes at once, not one bridge node per sensor
+  - a lost connection counts as a missing sensor (`MsgFault`): alert, and
+    outputs depending on it switch off
+  **Priority: medium**, after v1.0.
+- `ScheduleInput`: optional end time, for repeated short pulses within a
+  part of the day, e.g. a wave maker every 2 min for 10 s, from 14:00 to
+  19:30. Empty = no end, as today. To decide and test: an end time before
+  the start time (past midnight) and which weekday that part belongs to,
+  DST changes. Possible today with two schedules and a `MinAux` (= AND).
+  **Priority: medium**, after v1.0.
 - More `AlertCond` descendants: warn for hyper/sleepy activity (a
   controller cycling too fast, or stuck on/off too long) - commented-out
   stubs in `alert_nodes.py` (`AlertLongActive`/`AlertLongInactive`,

@@ -232,6 +232,7 @@ const WiringNodeDialog = {
 					attrs = {...attrs, options: draftPortOptions({
 						free: field.attrs.options,
 						allPorts: field.attrs.allPorts,
+						portConflicts: field.attrs.portConflicts,
 						ownPort: this.editNode ? value : '',
 						draftNodes: this.nodes,
 						baselineNodes: Object.values(this.wiringStore.draftBaseline || {}),

@@ -4,14 +4,13 @@
 
 import re
 from collections import namedtuple
-from datetime import datetime, timedelta
 
 import pytest
 
 from aquaPi.machineroom import questdb_repair as qr
 
-START = datetime(2026, 12, 28, 16, 28)     # aquaPi's start, after the power cut
-Txn = namedtuple('Txn', 'txn ts wal seg')
+START = 12      # last entry when aquaPi started, after the power cut
+Txn = namedtuple('Txn', 'txn wal seg')
 
 
 class FakeQuest:
@@ -63,8 +62,8 @@ class FakeQuest:
 
 def _txns(old=10, new=5):
     """ `old` entries in WAL 1 from before the power cut, `new` ones in WAL 2 """
-    return ([Txn(i, START - timedelta(minutes=20, seconds=-i), 1, 0) for i in range(1, old + 1)]
-            + [Txn(old + i, START + timedelta(seconds=i), 2, 0) for i in range(1, new + 1)])
+    return ([Txn(i, 1, 0) for i in range(1, old + 1)]
+            + [Txn(old + i, 2, 0) for i in range(1, new + 1)])
 
 
 @pytest.fixture(autouse=True)
@@ -104,7 +103,7 @@ def test_stalled_catch_up_is_resumed_again():
 
 
 def test_entries_written_since_our_start_are_never_skipped():
-    txns = _txns() + [Txn(16, START + timedelta(minutes=1), 3, 0)]
+    txns = _txns() + [Txn(16, 3, 0)]
     db = FakeQuest(txns, applied=7, broken=True)
     assert not qr.repair_table(db, 'value', START)
     assert db.resumes == [None, 11]
@@ -121,3 +120,42 @@ def test_missing_table_is_fine():
     db = FakeQuest(_txns(), applied=15)
     db.execute = lambda sql: namedtuple('C', 'fetchone')(lambda: None)
     assert qr.repair_table(db, 'calibration_log', START)
+
+
+def test_repair_waits_for_the_first_new_entry():
+    # seen on a Pi 3: QuestDB found the damage before aquaPi had written
+    # anything, so there was nothing to continue with yet
+    db = FakeQuest(_txns(new=0), applied=7, damaged=(8, 9, 10))
+    assert qr.repair_table(db, 'value', 10) is None
+    assert db.suspended
+
+    db.txns[11] = Txn(11, 2, 0)
+    assert qr.repair_table(db, 'value', 10) is True
+    assert db.applied == 11
+
+
+def test_watch_continues_a_waiting_repair_after_the_usual_checks(monkeypatch):
+    db = FakeQuest(_txns(new=0), applied=7, damaged=(8, 9, 10))
+    db.__class__.__enter__ = lambda self: self
+    db.__class__.__exit__ = lambda self, *_: None
+    monkeypatch.setattr(qr, 'TABLES', ('value',))
+    monkeypatch.setattr(qr, 'pg', namedtuple('Pg', 'connect')(lambda *_, **__: db))
+    naps = []
+
+    def nap(_):
+        naps.append(1)
+        assert len(naps) < 200, 'never ends'
+        if len(naps) == 100:
+            db.txns[11] = Txn(11, 2, 0)
+    monkeypatch.setattr(qr, 'sleep', nap)
+
+    qr._watch('', {'value': 10})
+    assert not db.suspended and db.applied == 11
+    # it didn't try again and again while nothing had changed
+    assert db.resumes == [None, None, 11]
+
+
+def test_damage_since_our_start_needs_a_human():
+    db = FakeQuest(_txns(), applied=13, damaged=(14,))
+    assert qr.repair_table(db, 'value', START) is False
+    assert db.resumes == [None]

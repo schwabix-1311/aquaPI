@@ -304,7 +304,7 @@ if QUEST_DB:
                           value double )
                         timestamp(ts) PARTITION BY HOUR;
                       """)
-                start_repair(self.conn_str)
+                    start_repair(conn, self.conn_str)
             except pg.OperationalError as ex:
                 if log.level == logging.DEBUG:
                     log.exception('FYI: TimeDbQuest failure')

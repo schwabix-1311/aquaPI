@@ -122,6 +122,8 @@ def test_node_types_lists_creatable_types(client, users):
     port_field = next(f for f in schema['SwitchDevice']['fields'] if f['key'] == 'port')
     assert set(port_field['attrs']['options']) <= set(port_field['attrs']['allPorts'])
     assert len(port_field['attrs']['allPorts']) >= len(port_field['attrs']['options'])
+    # ... and which ports of other functions share a pin with each of them
+    assert 'PWM 1' in port_field['attrs']['portConflicts']['GPIO 19 out']
 
 
 # --- POST /api/nodes/ ---------------------------------------------------

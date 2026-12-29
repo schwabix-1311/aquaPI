@@ -3,7 +3,10 @@
     (aquaPi/driver/DriverOneWire.py) - fake device tree files, no hardware.
 """
 
+import pytest
+
 import aquaPi.driver.DriverOneWire as ow
+from aquaPi.driver.base import DriverReadError, PortFunc
 
 
 def _gpios(tmp_path, name, *cells):
@@ -28,5 +31,35 @@ def test_w1_second_bus_and_pullup_pin(tmp_path):
     assert ow.w1_gpio_pins(_pattern(tmp_path)) == [4, 22, 23]
 
 
-def test_w1_falls_back_to_gpio4(tmp_path):
-    assert ow.w1_gpio_pins(_pattern(tmp_path)) == [4]
+def test_w1_not_enabled(tmp_path):
+    assert ow.w1_gpio_pins(_pattern(tmp_path)) == []
+
+
+def _sensor(tmp_path, monkeypatch, raw, millideg, with_temperature=True):
+    """ a DS1820 as the kernel shows it in sysfs """
+    monkeypatch.setattr('aquaPi.driver.base.is_raspi', lambda: True)
+    (tmp_path / 'w1_slave').write_text(f'{raw} : crc={raw[-2:]} YES\n{raw} t={millideg}\n')
+    if with_temperature:
+        (tmp_path / 'temperature').write_text(f'{millideg}\n')
+    drv = ow.DriverDS1820({'adr': str(tmp_path)}, PortFunc.Ain)
+    assert not drv._fake
+    return drv
+
+
+@pytest.mark.parametrize('with_temperature', [True, False])
+def test_all_zero_answer_is_no_reading(tmp_path, monkeypatch, with_temperature):
+    # seen on a Pi 3 right after the data wire was pulled off
+    drv = _sensor(tmp_path, monkeypatch, '00 00 00 00 00 00 00 00 00', 0, with_temperature)
+    with pytest.raises(DriverReadError):
+        drv.read()
+
+
+@pytest.mark.parametrize('with_temperature', [True, False])
+def test_real_temperatures_are_read(tmp_path, monkeypatch, with_temperature):
+    drv = _sensor(tmp_path, monkeypatch, '34 01 4b 46 7f ff 0c 10 1c', 19250, with_temperature)
+    assert drv.read() == 19.25
+
+
+def test_real_zero_degrees_is_valid(tmp_path, monkeypatch):
+    drv = _sensor(tmp_path, monkeypatch, '00 00 4b 46 7f ff 0c 10 1c', 0)
+    assert drv.read() == 0

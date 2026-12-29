@@ -4,7 +4,7 @@ import logging
 import importlib
 import sys
 import time
-from typing import Any
+from typing import Any, Iterable
 from os import path
 import glob
 
@@ -278,6 +278,18 @@ class IoRegistry:
         return {key: mp[key] for key in mp
                 if mp[key].func in funcs
                 and (not _free(key) if in_use else _free(key))}
+
+    def get_port_conflicts(self, ports: Iterable[str]) -> dict[str, list[str]]:
+        """ for each of `ports` the other ports that can't be used along with
+            it, in either order: its deps, and the ports it is a dep of
+            (see _check_claim). Ports without conflicts are left out.
+        """
+        conflicts: dict[str, set[str]] = {}
+        for name, io_port in IoRegistry._map.items():
+            for dep in io_port.deps:
+                conflicts.setdefault(name, set()).add(dep)
+                conflicts.setdefault(dep, set()).add(name)
+        return {port: sorted(conflicts[port]) for port in ports if port in conflicts}
 
     def preview(self) -> PortClaimPreview:
         """ a disconnected snapshot of the current claim state - see

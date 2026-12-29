@@ -120,11 +120,13 @@ class PortDriverMixin:
             reg = IoRegistry.get()
             free = reg.get_ports_by_function(cls._port_funcs, in_use=False)
             used = reg.get_ports_by_function(cls._port_funcs, in_use=True)
+            conflicts = reg.get_port_conflicts([*free, *used])
         except Exception:
-            free, used = [], []
+            free, used, conflicts = [], [], {}
         return Setting('port', label, '', type='select',
                        options=sorted(free, key=natural_key),
                        all_ports=sorted(set(free) | set(used), key=natural_key),
+                       port_conflicts=conflicts,
                        required=required)
 
     def _port_setting(self, label: str) -> Setting:

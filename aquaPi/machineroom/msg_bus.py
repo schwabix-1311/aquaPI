@@ -134,6 +134,10 @@ class Setting:
     # subset. The /wiring draft editor needs the full set to work out which
     # ports a pending (unsaved) edit has vacated - see wiringPortOptions.js.
     all_ports: list[str] | None = None
+    # only for the 'port' select: which other ports (of any function) each
+    # port excludes, e.g. {'GPIO 4 out': ['DS1820 #1', 'GPIO 4 in']} - lets
+    # the /wiring dialog respect ports taken by unsaved draft nodes
+    port_conflicts: dict[str, list[str]] | None = None
 
     @property
     def editable(self) -> bool:
@@ -176,6 +180,8 @@ class Setting:
             attrs['optionLabelPrefix'] = self.option_label_prefix
         if self.all_ports is not None:
             attrs['allPorts'] = self.all_ports
+        if self.port_conflicts is not None:
+            attrs['portConflicts'] = self.port_conflicts
         result: dict[str, Any] = {
             'key': self.key,
             'label': self.label,

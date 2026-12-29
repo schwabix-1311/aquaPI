@@ -23,7 +23,7 @@ def w1_gpio_pins(pattern: str = W1_GPIO_DEVICES) -> list[int]:
         Sensors can't be mapped to their own bus (the w1 bus masters in
         sysfs have no link to their platform device), so every 1-Wire
         sensor reserves the pins of all buses - they belong to the w1
-        driver anyway. Falls back to the Raspi default GPIO 4.
+        driver anyway. Empty if 1-Wire is not enabled.
     """
     pins: set[int] = set()
     for gpios in glob.glob(pattern):
@@ -35,7 +35,7 @@ def w1_gpio_pins(pattern: str = W1_GPIO_DEVICES) -> list[int]:
             continue
         cells = [int.from_bytes(raw[i:i + 4], 'big') for i in range(0, len(raw) - 3, 4)]
         pins.update(cells[1::3])
-    return sorted(pins) or [4]
+    return sorted(pins)
 
 
 class DriverDS1820(AInDriver):
@@ -47,7 +47,8 @@ class DriverDS1820(AInDriver):
         if is_raspi():
             log.info('Scanning OneWire devices ...')
 
-            deps = gpio_deps(*w1_gpio_pins())
+            # sensors without a w1-gpio bus we could read: assume the Raspi default
+            deps = gpio_deps(*(w1_gpio_pins() or [4]))
             for idx, sensor in enumerate(sorted(glob.glob('/sys/bus/w1/devices/28-*'))):
                 io_ports[f'DS1820 #{idx + 1}'] = IoPort(PortFunc.Ain, DriverDS1820,
                                                         {'adr': sensor}, deps)
@@ -91,6 +92,17 @@ class DriverDS1820(AInDriver):
             if not path.exists(self._temp):
                 self._temp = path.join(self._sysfs_adr, 'w1_slave')
 
+    def _is_blank(self) -> bool:
+        """ does the sensor return nothing but zeros? With the data wire off
+            the bus can read as constant 0. The checksum of zeros is 0, so
+            this passes as a valid 0 °C until the kernel drops the sensor
+            1-2 minutes later - and a heater would switch on. At a real 0 °C
+            some of the 9 raw bytes (config, reserved) are never 0.
+        """
+        with open(path.join(self._sysfs_adr, 'w1_slave'), 'r', encoding='ascii') as f:
+            raw = f.readline().split(':')[0].split()  # '4b 01 .. 10 d1 : crc=d1 YES'
+        return not any(int(byte, 16) for byte in raw)
+
     def read(self) -> float:
         if self._fake:
             return super().read()
@@ -103,6 +115,8 @@ class DriverDS1820(AInDriver):
             log.debug('%s = %s', self.name, ln)
             if ln and ln != '85000\n':
                 val = float(ln) / 1000
+                if val == 0 and self._is_blank():
+                    raise DriverReadError()
                 self._val = val
                 self._err_cnt = 0
             elif self._err_cnt <= self._err_retry:

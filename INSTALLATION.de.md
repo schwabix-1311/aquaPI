@@ -74,8 +74,8 @@ Geschwindigkeit deines Raspberry Pi).
 ## Was während der Installation passiert
 
 - Das Skript lädt die aktuelle aquaPi-Version herunter und richtet die
-  benötigte Software ein. Zwischendurch kann eine Meldung "CR to continue"
-  erscheinen - dann einfach die Eingabetaste drücken.
+  benötigte Software ein. Dabei laufen viele Meldungen durch, teils auf
+  Englisch - du musst nichts tun.
 - Falls du einen **TC420-LED-Controller** besitzt, wird dieser automatisch
   mit eingerichtet - das ist eine der Besonderheiten von aquaPi gegenüber
   anderen Lösungen. Besitzt du keinen, wird dieser Schritt einfach

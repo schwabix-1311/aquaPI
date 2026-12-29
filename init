@@ -26,8 +26,11 @@ then
 
 if [[ ! -d "${MyHome}/venv" ]]
 then
-  echo "First time init of aquaPi development env."
-  read -p "CR to continue / Ctrl-C to cancel" dummy
+  if [ "${Envir^^}" == "DEVEL" ]
+  then
+    echo "First time init of aquaPi development env."
+    read -p "CR to continue / Ctrl-C to cancel" dummy
+    fi
   cd "${MyHome}" || return 12
 
   # a customer install extracted from a release tarball (see install.sh)
@@ -58,9 +61,9 @@ then
     fi
 
   # Debian derivatives don't come with py3 venv by default
-  grep -i debian /usr/lib/os-release && sudo apt-get install python3-venv
+  grep -i debian /usr/lib/os-release && sudo apt-get install -y python3-venv
   # ... likewise python3-dev, which is needed for "pip install --use-pep517 .."
-  grep -i debian /usr/lib/os-release && sudo apt-get install python3-dev
+  grep -i debian /usr/lib/os-release && sudo apt-get install -y python3-dev
 
   # NOTE: You can append --system-site-packages to inherit all
   #       packages installed globally, e.g. your vim's jedi. The
@@ -73,7 +76,7 @@ then
   fi
 fi
 
-echo "Activate aquaPi development env."
+echo "Activate aquaPi env."
 cd "${MyHome}" || return 12
 . ./venv/bin/activate
 echo "===== get all python packages"
@@ -152,7 +155,14 @@ then
   # At INFO, QuestDB logs several lines per Postgres-wire connection and
   # table write - aquaPi connects per history value, which grew the log
   # by ~1GB/month on the Pi. The stdout writer's file is never rotated.
-  if ( grep -q "^w.stdout.level=INFO" "${quest_root_conf}/log.conf" 2>/dev/null )
+  # QuestDB creates a missing log.conf (with INFO) at its first start only.
+  if [ ! -f "${quest_root_conf}/log.conf" ]
+  then
+    mkdir -p "${quest_root_conf}"
+    { echo "writers=stdout"
+      echo "w.stdout.class=io.questdb.log.LogConsoleWriter"
+      echo "w.stdout.level=ERROR,CRITICAL,ADVISORY"; } > "${quest_root_conf}/log.conf"
+  elif ( grep -q "^w.stdout.level=INFO" "${quest_root_conf}/log.conf" )
   then
     echo "===== reducing QuestDB log level to errors"
     # (\r?: QuestDB's shipped conf files can have CRLF line ends)
@@ -201,20 +211,24 @@ then
     quest_running=0
   fi
 
-  read -t 10 -p "Start QuestDB now? [Y/n] (auto-Yes in 10s) " quest_answer
-  echo
-  if [[ -z "${quest_answer}" || "${quest_answer}" =~ ^[Yy] ]]
+  # "Prod": QuestDB runs as a systemd service, see ./manage service-unit
+  if [ "${Envir^^}" == "DEVEL" ]
   then
-    if [ "${quest_running}" -eq 0 ]
+    read -t 10 -p "Start QuestDB now? [Y/n] (auto-Yes in 10s) " quest_answer
+    echo
+    if [[ -z "${quest_answer}" || "${quest_answer}" =~ ^[Yy] ]]
     then
-      echo "===== starting Quest DB"
-      "${quest_sh}" start
-    fi
-  else
-    if [ "${quest_running}" -eq 1 ]
-    then
-      echo "===== stopping Quest DB"
-      "${quest_sh}" stop
+      if [ "${quest_running}" -eq 0 ]
+      then
+        echo "===== starting Quest DB"
+        "${quest_sh}" start
+      fi
+    else
+      if [ "${quest_running}" -eq 1 ]
+      then
+        echo "===== stopping Quest DB"
+        "${quest_sh}" stop
+      fi
     fi
   fi
 
@@ -228,11 +242,14 @@ then
   echo "====="
 fi
 
-echo "There are two scripts to run the development server:"
-echo "  './run' should be used to start the software in a SSH"
-echo "     shell, termination of the shell will not hang up (HUP)"
-echo "     the process, and output is tee-ed to run.log"
-echo "  './dbg' starts without output redirect to allow debugger"
-echo "     interaction. If used via SSH the process will die"
-echo "     when you close the shell."
-echo "Use your browser to see the UI at 'http://$(hostname -i):5000'"
+if [ "${Envir^^}" == "DEVEL" ]
+then
+  echo "There are two scripts to run the development server:"
+  echo "  './run' should be used to start the software in a SSH"
+  echo "     shell, termination of the shell will not hang up (HUP)"
+  echo "     the process, and output is tee-ed to run.log"
+  echo "  './dbg' starts without output redirect to allow debugger"
+  echo "     interaction. If used via SSH the process will die"
+  echo "     when you close the shell."
+  echo "Use your browser to see the UI at 'http://$(hostname -i):5000'"
+  fi

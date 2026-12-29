@@ -192,10 +192,14 @@ then
 
   # usage events nobody reads, in tables growing ~100MB over 2 years
   quest_conf_set telemetry.enabled false
+  # QuestDB listens on all interfaces by default and has a well-known
+  # default password: anybody in the LAN could read, change or delete the
+  # history. aquaPi connects from the same machine only.
+  quest_conf_set pg.net.bind.to 127.0.0.1:8812
   if [ "${quest_on_pi}" -eq 1 ]
   then
     # aquaPi only talks to QuestDB via the Postgres wire protocol
-    # (psycopg) - the web console/REST API, ILP ingestion and the
+    # (psycopg, local only, see above) - the web console/REST API, ILP ingestion and the
     # health-check server are unused, cost memory, and the console
     # would accept any SQL from the whole LAN without a login. A single
     # Flask process doing light, low-frequency reads/writes doesn't
@@ -236,7 +240,7 @@ then
   fi
 
   pip3 install 'psycopg[binary]>=3.1.9' "${pip_versions[@]}"
-  if [ -n "${quest_conf:-}" ] && grep -q "^http.enabled=false" "${quest_conf}" 2>/dev/null
+  if [ "${quest_on_pi}" -eq 1 ]
   then
     echo "Quest DB's web console is disabled (http.enabled=false) to save memory."
   else

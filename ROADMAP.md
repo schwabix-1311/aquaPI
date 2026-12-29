@@ -15,12 +15,18 @@ fine, sort/dedupe later.
   `tools/`; the tc420 driver is included; `VERSION` is written. Done
   2026-11-10: found and fixed a release blocker (a fresh install crashed
   without `logs/`, 0c46de0) and dropped an unused 4.7 MB gif.
-- [ ] Test install on a fresh SD card / spare Pi with clean Raspberry Pi
+- [x] Test install on a fresh SD card / spare Pi with clean Raspberry Pi
   OS **Bookworm 64-bit** (the documented base; Trixie needs at least the
   OpenJDK 17 -> 21 change in `init`), running `install.sh` against the
   local bundle: QuestDB setup and config, service unit, German prompts,
   `./manage reconfig`. Then run `install.sh` a second time and choose
   "Aktualisieren": configuration, users and backups must survive.
+  Done 2026-12-30 on a Pi 3B (32-bit on a Zero W the day before), incl.
+  missing sensor and power cut. Found and fixed: QuestDB open to the LAN,
+  1-Wire pin offered as output, pulled sensor read as 0 °C, history stuck
+  after a power cut. Left, cosmetic: an update shows the hardware heading
+  without questions, stopping QuestDB for it logs a failure, and the
+  "do not work since startup" message is English only.
 - [x] First admin password: a fresh install only logs it (journalctl
   under systemd); `install.sh` and `INSTALLATION.de.md` must show it or
   say where to find it. Done: `./manage init-admin`, shown at the end of
@@ -371,15 +377,20 @@ fine, sort/dedupe later.
     bundled OS ages (security updates).
 
   **Priority: MEDIUM at most.**
-- Memory relief for small headless Pis (measured on aquapi2, Pi Zero 2 W,
-  2026-11-17: 416 MB RAM visible, 227 MB swapped out - mostly cold QuestDB
-  Java pages - and ~1.1 GB written to the SD-card swap file in 7 days,
-  i.e. ~50-60 GB/year of SD wear). Candidates for a future release, as
+- Memory relief for small headless Pis. Measured on aquapi2 (Pi Zero 2 W,
+  416 MB RAM visible) on 2026-12-29: 246 MB swapped out, mostly cold
+  QuestDB Java pages (2026-11-17: 227 MB), 161 MB RAM still available.
+  The SD card gets ~1.3-1.4 GB/day of writes (upper bound, includes an
+  aquaPi restart), i.e. ~500 GB/year or ~30 full writes of a 16 GB card:
+  uncritical. Swap is only about a quarter of that (~0.3-0.4 GB/day);
+  QuestDB itself writes more (~0.6 GB/day). Not needed for v1.0.
+  Candidates for a future release, as
   optional `install.sh` steps for headless Pis, **only after extensive
   testing on the user's own Pi**:
   1. zram instead of swap on the SD card (Bookworm: remove
      `dphys-swapfile`, install `zram-tools`, ~50 % of RAM, lz4): swapping
-     no longer writes to the SD card and is faster; the compression
+     no longer writes to the SD card (saves at most that quarter) and is
+     faster; the compression
      costs little CPU at this swap rate. Can be switched without reboot.
   2. Shrink the graphics reservation: `config.txt` has
      `dtoverlay=vc4-kms-v3d` with a 256 MB CMA reserve plus `gpu=64M`,
@@ -387,7 +398,7 @@ fine, sort/dedupe later.
      of it (e.g. `dtoverlay=vc4-kms-v3d,cma-64`, `gpu_mem=16`,
      auto-detect off). Needs a reboot: only with someone on site able
      to power-cycle, since a warm reboot once hung a Zero 2 W for days.
-  **Priority: unprioritized.**
+  **Priority: low.**
 - Remove all one-shot migration code - DONE (confirmed both had already run
   everywhere they needed to, including `aquapi2`, before removing): `db.py`'s
   `migrate_notification_config_from_json()` (config.json Email/Telegram ->

@@ -173,6 +173,22 @@ users, notifications and backups are kept; before updating, the installer
 also creates a backup. Only [R] Reinstall deletes
 everything.
 
+## Tip: see at a glance whether the Pi is alive
+
+Normally the green LED of the Raspberry Pi shows access to the SD card. It
+can blink like a heartbeat instead, as long as the system is running. This
+helps if the Pi can't be reached over WiFi right now: if the LED keeps
+beating, the system is still running and only the connection is missing.
+
+```
+echo 'dtparam=act_led_trigger=heartbeat' | sudo tee -a /boot/firmware/config.txt
+sudo reboot
+```
+
+The LED only tells you that the system is running, not whether aquaPi is
+controlling your tank. To undo this, remove the line from the file and
+reboot.
+
 ## Help
 
 If something doesn't work or you have questions, feel free to get in touch

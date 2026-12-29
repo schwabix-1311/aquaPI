@@ -209,7 +209,8 @@ def merge_live_select_options(node: BusNode,
         opts = attrs.get('options')
         if attrs.get('type') in ('select', 'multiselect') and isinstance(opts, list):
             current = getattr(node, field['key'], None)
-            held = current if attrs['type'] == 'multiselect' else [current]
+            # a multiselect may hold None = nothing selected
+            held = (current or []) if attrs['type'] == 'multiselect' else [current]
             extra = [v for v in held if isinstance(v, str) and v and v not in opts]
             if extra:
                 field = {**field, 'attrs': {**attrs, 'options': sorted(opts + extra, key=natural_key)}}

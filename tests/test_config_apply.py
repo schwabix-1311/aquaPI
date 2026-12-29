@@ -14,7 +14,7 @@ import aquaPi
 from aquaPi import auth, db, api
 from aquaPi.driver import create_io_registry, IoRegistry
 from aquaPi.machineroom.msg_bus import MsgBus
-from aquaPi.machineroom.in_nodes import AnalogInput
+from aquaPi.machineroom.in_nodes import AnalogInput, ScheduleInput
 from aquaPi.machineroom.out_nodes import SwitchDevice
 from aquaPi.machineroom.ctrl_nodes import MinimumCtrl
 from aquaPi.machineroom.aux_nodes import VolatilityAux
@@ -1007,3 +1007,21 @@ def test_apply_updates_non_calibration_field_does_not_log(client, users, bus, ap
     })
     assert resp.status_code == HTTPStatus.OK
     assert recorded == []
+
+
+@pytest.mark.parametrize('weekdays', [None, [], ['0', '4']])
+def test_apply_edits_a_schedule_from_its_own_state(client, users, bus, weekdays):
+    """ the editor resubmits all of a node's fields as it received them """
+    node = ScheduleInput('Zeitplan', 86400, 3600, weekdays=weekdays)
+    node.plugin(bus)
+    _login(client, 'admin1', 'adminPass123')
+
+    state = node.__getstate__()
+    fields = {key: state[key] for key in ('duration', 'anchor', 'weekdays')}
+    resp = client.post('/api/config/apply', json={
+        'updates': [{'id': 'zeitplan', 'fields': {'frequency': 7200, **fields}}],
+    })
+    assert resp.status_code == HTTPStatus.OK, resp.get_json()
+    node = bus.get_node('zeitplan')
+    assert node.frequency == 7200
+    assert node.weekdays == ({0, 4} if weekdays else None)

@@ -506,6 +506,12 @@ def _validate_and_cast(key: str, raw_value, vtype: str,
             raise ValueError(f'{key}: {raw_value!r} is not a valid choice')
         return raw_value
     elif vtype == 'multiselect':
+        # templates saved by earlier versions hold None for "nothing
+        # selected" and plain numbers for weekdays
+        if raw_value is None:
+            raw_value = []
+        if isinstance(raw_value, list):
+            raw_value = [str(v) if type(v) is int else v for v in raw_value]
         if not isinstance(raw_value, list) or not all(isinstance(v, str) for v in raw_value):
             raise ValueError(f'{key}: expected a list of strings')
         if voptions is not None and not all(v in voptions for v in raw_value):

@@ -164,6 +164,9 @@ export default
 			disclaimer: 'Ohne jede Gewährleistung. @:app.name steuert Geräte an deinem Aquarium - prüfe dein Becken trotzdem regelmäßig.',
 			thirdParty: 'Verwendete Software',
 			tc420: 'TC420-Bibliothek',
+			fonts: 'Schriften',
+			installed: 'Bei der Installation geladen, unter anderem',
+			allLicenses: 'Vollständige Lizenztexte',
 		},
 		users: {
 			label: 'Benutzer',
@@ -419,6 +422,7 @@ export default
 			stddev: 'Standardabweichung',
 			variance: 'Varianz',
 		},
+		everyDay: 'jeden Tag',
 		weekday: {
 			0: 'Mo', 1: 'Di', 2: 'Mi', 3: 'Do', 4: 'Fr', 5: 'Sa', 6: 'So',
 		},

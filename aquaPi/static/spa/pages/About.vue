@@ -29,6 +29,11 @@
 			<div class="text-h6 mt-8 mb-2">{{ $t('pages.about.thirdParty') }}</div>
 			<p>{{ $t('pages.about.tc420') }} © 2020 Adam Wallner – GNU GPL v3</p>
 			<p class="mt-2">Vue, Vuetify, Pinia, vue-router, vue-i18n, Chart.js, Luxon, SortableJS, vue3-sfc-loader – MIT</p>
+			<p class="mt-2">{{ $t('pages.about.fonts') }}: Blinker – SIL OFL 1.1 · Roboto, Material Design Icons – Apache 2.0</p>
+			<p class="mt-2">{{ $t('pages.about.installed') }}: Adafruit Blinka/CircuitPython – MIT · Flask – BSD · QuestDB – Apache 2.0</p>
+			<p class="mt-2">
+				<a href="/static/THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">{{ $t('pages.about.allLicenses') }}</a>
+			</p>
 		</v-card-text>
 	</v-card>
 </template>

@@ -276,6 +276,27 @@ def test_reconfig_configures_email_and_skips_telegram(runner, instance_dir):
     assert db.get_notification_config(users_db, 'Telegram') is None
 
 
+_EMAIL_INPUT = 'y\nsmtp.example.com\nme@example.com\nsecret\nme@example.com\n{to}\n'
+
+
+@pytest.mark.parametrize('to, answer, old, expected', [
+    ('you@example.com', '\n', None, 'you@example.com'),                 # Enter = yes
+    ('you@example.com', 'n\n', None, None),
+    ('you@example.com', '', 'old@example.com', 'old@example.com'),      # not asked
+    ('a@example.com, b@example.com', '', None, None),                   # not asked
+])
+def test_reconfig_offers_the_email_address_for_the_admin(runner, instance_dir, to, answer, old, expected):
+    users_db = str(instance_dir / 'users.sqlite')
+    db.ensure_default_admin(users_db)
+    if old:
+        db.set_user_email(users_db, db.get_user_by_username(users_db, 'admin')['id'], old)
+    result = _invoke(runner, instance_dir, ['reconfig'],
+                     input=_EMAIL_INPUT.format(to=to) + answer + 'n\n')
+    assert result.exit_code == 0
+    assert ('"admin"' in result.output) == bool(answer)
+    assert db.get_user_by_username(users_db, 'admin')['email'] == expected
+
+
 class _FakeTelegram:
     """ stands in for requests.post to api.telegram.org: a known token,
         the bot's pending updates, or no connection at all

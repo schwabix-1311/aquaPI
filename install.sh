@@ -104,6 +104,19 @@ for cmd in curl tar python3; do
   fi
 done
 
+# aquaPi selbst und einige Pakete brauchen Python 3.10 - ohne Abbruch hier
+# würde die Installation erst mittendrin scheitern.
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+  PY_VERSION=$(python3 -c 'import platform; print(platform.python_version())')
+  t "FEHLER: aquaPi braucht Python 3.10 oder neuer, dein System hat Python $PY_VERSION." \
+    "ERROR: aquaPi needs Python 3.10 or newer, your system has Python $PY_VERSION."
+  t "Bitte schreibe Raspberry Pi OS 'Bookworm' neu auf eine SD-Karte und starte" \
+    "Please write Raspberry Pi OS 'Bookworm' to an SD card and run this script"
+  t "dieses Skript dort erneut. Es wurde nichts verändert." \
+    "again there. Nothing was changed."
+  exit 1
+fi
+
 # Empfohlen und getestet: Raspberry Pi OS Bookworm, 64 Bit. Nur Hinweise,
 # kein Abbruch - aquaPi läuft auch anders, mit Einschränkungen.
 if [ "$(getconf LONG_BIT)" != "64" ]; then
@@ -129,8 +142,10 @@ fi
 # UPDATE=1: vorhandene Installation aktualisieren. instance/ (Verdrahtung,
 # Benutzer, Benachrichtigungen, Sicherungen), venv/, logs/ und QuestDB
 # bleiben erhalten, nur das Programm selbst wird ersetzt.
+# Ohne Benutzerdatenbank wurde eine Installation abgebrochen, bevor es
+# etwas zu erhalten gab - dann ganz neu beginnen, inkl. Admin-Zugang.
 UPDATE=0
-if [ -d "$INSTALL_DIR/instance" ]; then
+if [ -f "$INSTALL_DIR/instance/users.sqlite" ]; then
   t "In $INSTALL_DIR ist aquaPi bereits installiert." \
     "aquaPi is already installed in $INSTALL_DIR."
   echo
@@ -178,7 +193,16 @@ t "Installationsverzeichnis: $INSTALL_DIR" "Installation directory: $INSTALL_DIR
 echo
 t "Lade die aktuelle aquaPi-Version herunter ..." "Downloading the current aquaPi version ..."
 TMP_ARCHIVE=$(mktemp)
-trap 'rm -f "$TMP_ARCHIVE"' EXIT
+ADMIN_INFO=""
+ADMIN_SHOWN=0
+aufraeumen() {
+  rm -f "$TMP_ARCHIVE"
+  # das Passwort wird nur einmal erzeugt - auch nach einem Abbruch zeigen
+  if [ -n "$ADMIN_INFO" ] && [ "$ADMIN_SHOWN" -eq 0 ]; then
+    printf '\n%s\n' "$ADMIN_INFO"
+  fi
+}
+trap aufraeumen EXIT
 curl -fsSL -o "$TMP_ARCHIVE" \
   "https://github.com/${REPO}/releases/latest/download/aquapi-latest.tar.gz"
 
@@ -208,10 +232,22 @@ printf '%s\n' "$UI_LANG" > instance/language
 echo
 t "Richte Python-Umgebung und Abhängigkeiten ein (das kann einige Minuten dauern) ..." \
   "Setting up Python and dependencies (this can take a few minutes) ..."
-t "Falls dabei 'CR to continue' erscheint: einfach die Eingabetaste (Enter) drücken." \
-  "If 'CR to continue' shows up: just press Enter."
+# init ist für interaktive Shells geschrieben: ungesetzte Variablen und
+# Befehle mit Fehlerstatus (z.B. ein abgelaufenes "read -t") sind dort
+# normal. Ob es geklappt hat, prüfen wir danach selbst.
+set +euo pipefail
 # shellcheck disable=SC1091
 . ./init Prod
+set -euo pipefail
+cd "$INSTALL_DIR"
+if ! venv/bin/python3 -c 'import flask, flask_login, click, requests, zeroconf'; then
+  echo
+  t "FEHLER: Die Python-Pakete konnten nicht vollständig installiert werden." \
+    "ERROR: the Python packages could not be installed completely."
+  t "Bitte prüfe die Internetverbindung und starte dieses Skript erneut." \
+    "Please check the internet connection and run this script again."
+  exit 1
+fi
 
 # --- TC420-LED-Controller vorbereiten (schadet nicht, falls nicht vorhanden) -
 
@@ -311,7 +347,6 @@ fi
 # Konto selbst an und schreibt das Passwort nur ins Systemprotokoll.
 # Angezeigt wird es erst ganz am Ende, zusammen mit der Adresse.
 
-ADMIN_INFO=""
 if [ "$UPDATE" -eq 0 ]; then
   ADMIN_INFO=$(./manage init-admin)
 fi
@@ -351,6 +386,31 @@ t "startet - auch nach einem Neustart des Raspberry Pi." \
 echo
 ./manage service-unit --install --yes
 
+# "Dienst gestartet" heißt noch nicht, dass aquaPi läuft: erst die Antwort
+# der Weboberfläche zählt. Ein Pi Zero W braucht dafür einige Minuten.
+echo
+t "Warte, bis aquaPi antwortet (kann einige Minuten dauern) ..." \
+  "Waiting for aquaPi to respond (may take a few minutes) ..."
+AQUAPI_OK=0
+WARTE_BIS=$((SECONDS + 300))
+while [ "$SECONDS" -lt "$WARTE_BIS" ]; do
+  if curl -fsS -m 20 -o /dev/null http://127.0.0.1:5000/ 2>/dev/null; then
+    AQUAPI_OK=1
+    break
+  fi
+  # mehrfach neu gestartet = stürzt beim Start ab, Warten hilft nicht
+  NEUSTARTS=$(systemctl show aquapi -p NRestarts --value 2>/dev/null || true)
+  [ "${NEUSTARTS:-0}" -lt 3 ] || break
+  sleep 3
+done
+if [ "$AQUAPI_OK" -eq 0 ]; then
+  echo
+  t "FEHLER: aquaPi ist installiert, antwortet aber nicht. Den Grund zeigt:" \
+    "ERROR: aquaPi is installed, but doesn't respond. To see why:"
+  echo "   journalctl -u aquapi --no-pager | tail -40"
+  exit 1
+fi
+
 # --- Fertig -------------------------------------------------------------
 
 IP=$(hostname -I | awk '{print $1}')
@@ -368,6 +428,7 @@ echo "   http://${IP}:5000"
 echo
 if [ -n "$ADMIN_INFO" ]; then
   echo "${ADMIN_INFO}" | sed 's/^/ /'
+  ADMIN_SHOWN=1
   echo
 fi
 t " Eine ausführliche Anleitung findest du hier:" " A detailed guide is here:"

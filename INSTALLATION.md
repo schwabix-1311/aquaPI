@@ -68,8 +68,8 @@ internet speed).
 ## What happens during the installation
 
 - The installer downloads the current aquaPi version and sets up the
-  software it needs. A message "CR to continue" may appear in between -
-  just press Enter.
+  software it needs. Many messages scroll by meanwhile, partly in English;
+  you don't have to do anything.
 - If you own a **TC420 LED controller**, it is set up automatically - one
   of aquaPi's specialties compared to other solutions. If you don't have
   one, this step is skipped or simply has no effect.

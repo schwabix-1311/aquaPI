@@ -411,6 +411,24 @@ def _edit_accounts(channel: str, accounts: list[dict]) -> list[dict]:
                     fg='yellow')
 
 
+def _offer_admin_email(users_db: str, accounts: list[dict]) -> None:
+    """ the initial admin account has no email address, so "forgot
+        password" can't work for it: offer the first alert recipient.
+        Asks, since whoever reads that mailbox can reset the password.
+    """
+    admin = db.get_user_by_username(users_db, 'admin')
+    if not admin or admin['role'] != 'admin' or admin.get('email'):
+        return
+    address = str(accounts[0].get('to') or '').strip() if accounts else ''
+    if not address or ',' in address:
+        return
+    if _confirm(_t(f'{address} auch für den Benutzer "admin" eintragen? Damit lässt sich '
+                   'ein vergessenes Passwort zurücksetzen.',
+                   f'Also use {address} for the user "admin"? This allows resetting a '
+                   'forgotten password.'), default=True):
+        db.set_user_email(users_db, admin['id'], address)
+
+
 @cli.command()
 @click.pass_context
 def reconfig(ctx):
@@ -446,6 +464,8 @@ def reconfig(ctx):
 
         db.set_notification_config(users_db, channel, accounts)
         click.echo(_t(f'{channel}-Konfiguration gespeichert.', f'{channel} configuration saved.'))
+        if channel == 'Email':
+            _offer_admin_email(users_db, accounts)
         changed = True
 
     if not changed:

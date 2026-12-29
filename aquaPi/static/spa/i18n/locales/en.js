@@ -164,6 +164,9 @@ export default
 			disclaimer: 'Without any warranty. @:app.name controls devices on your aquarium - check your tank regularly anyway.',
 			thirdParty: 'Software used',
 			tc420: 'TC420 library',
+			fonts: 'Fonts',
+			installed: 'Downloaded during installation, among others',
+			allLicenses: 'Full license texts',
 		},
 		users: {
 			label: 'Users',
@@ -419,6 +422,7 @@ export default
 			stddev: 'Standard deviation',
 			variance: 'Variance',
 		},
+		everyDay: 'every day',
 		weekday: {
 			0: 'Mon', 1: 'Tue', 2: 'Wed', 3: 'Thu', 4: 'Fri', 5: 'Sat', 6: 'Sun',
 		},

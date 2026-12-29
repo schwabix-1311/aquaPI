@@ -176,7 +176,7 @@ class DriverEmail(DriverText):
             except Exception as ex:
                 if not _is_permanent(ex):
                     # e.g. a router starting slower than we do
-                    log.error('The email server can not be reached now: %r', ex)
+                    log.warning('The email server can not be reached yet, messages will be retried: %r', ex)
                 else:
                     log.error(str(ex))
                     raise DriverConfigError('Email failure! Check error message:'
@@ -347,7 +347,7 @@ class DriverTelegram(DriverText):
             try:
                 DriverTelegram._bot_request(url, 'getMe')
             except requests.exceptions.ConnectionError:
-                log.error('Telegram can not be reached now')
+                log.warning('Telegram can not be reached yet, messages will be retried')
 
             except DriverConfigError:
                 # never log the token itself, it's a credential

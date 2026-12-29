@@ -89,4 +89,33 @@ test('numbers in port names sort numerically', () => {
 	assert.deepEqual(opts, ['GPIO 2 out', 'GPIO 12 out', 'PCA9685 #1 CH2 PWM', 'PCA9685 #1 CH10 PWM'])
 })
 
+test('a pin used by another draft node is not offered', () => {
+	// both unsaved: a DS1820 sensor and a dimmer, in a Bout select
+	const args = {
+		free: ['GPIO 4 out', 'GPIO 17 out', 'GPIO 18 out'],
+		allPorts: ['GPIO 4 out', 'GPIO 17 out', 'GPIO 18 out'],
+		portConflicts: {
+			'GPIO 4 out': ['DS1820 #1', 'GPIO 4 in'],
+			'GPIO 17 out': ['GPIO 17 in'],
+			'GPIO 18 out': ['GPIO 18 in', 'PWM 0'],
+		},
+		draftNodes: [{id: 's', port: 'DS1820 #1'}, {id: 'd', port: 'PWM 0'}],
+	}
+	assert.deepEqual(draftPortOptions(args), ['GPIO 17 out'])
+	// the node's own pick stays visible, the server rejects the conflict
+	assert.deepEqual(draftPortOptions({...args, ownPort: 'GPIO 4 out', selfId: 'x'}),
+		['GPIO 4 out', 'GPIO 17 out'])
+})
+
+test('the edited node does not block its own alternatives', () => {
+	const opts = draftPortOptions({
+		free: ['GPIO 17 out'],
+		allPorts: ['GPIO 17 out'],
+		portConflicts: {'GPIO 17 out': ['GPIO 17 in']},
+		draftNodes: [{id: 'me', port: 'GPIO 17 in'}],
+		selfId: 'me',
+	})
+	assert.deepEqual(opts, ['GPIO 17 out'])
+})
+
 // vim: set noet ts=4 sw=4:

@@ -149,3 +149,35 @@ def test_pca9685_channel_is_either_dimmer_or_switch(reg):
     assert 'PCA9685 #1 CH6 PWM' in _free(reg, PortFunc.Aout)
     reg.driver_destruct('PCA9685 #1 CH5 out', d)
     assert 'PCA9685 #1 CH5 PWM' in _free(reg, PortFunc.Aout)
+
+
+def test_port_conflicts_name_both_directions(reg):
+    conflicts = reg.get_port_conflicts(['PWM 1', 'GPIO 19 out', 'ADC #1 in 0', 'Email #1'])
+    assert conflicts['PWM 1'] == ['GPIO 19 in', 'GPIO 19 out']
+    assert conflicts['GPIO 19 out'] == ['GPIO 19 in', 'PWM 1']
+    # channels sharing a bus don't exclude each other
+    assert not [p for p in conflicts['ADC #1 in 0'] if p.startswith('ADC')]
+    assert 'Email #1' not in conflicts
+
+
+def test_enabled_w1_bus_reserves_its_pin_without_a_sensor(reg, monkeypatch):
+    from aquaPi.driver import DriverGPIO as gpio
+
+    monkeypatch.setattr(gpio, 'is_raspi', lambda: True)
+    monkeypatch.setattr(gpio, 'w1_gpio_pins', lambda: [4])
+    ports = gpio.DriverGPIO.find_ports()
+    monkeypatch.setattr(IoRegistry, '_map', {**IoRegistry._map, **ports})
+
+    assert 'GPIO 4 in' not in _free(reg, PortFunc.Bin)
+    assert 'GPIO 4 out' not in _free(reg, PortFunc.Bout)
+    assert 'GPIO 17 out' in _free(reg, PortFunc.Bout)
+    with pytest.raises(DriverPortInuseError):
+        reg.driver_factory('GPIO 4 out')
+
+    # a sensor on that bus can come and go, the pin stays reserved
+    preview = reg.preview()
+    sensor = preview._map['GPIO 17 in']._replace(deps=['GPIO 4 in', 'GPIO 4 out'])
+    preview._map['DS1820 #9'] = sensor
+    preview.claim('DS1820 #9')
+    preview.release('DS1820 #9')
+    assert not preview.is_free('GPIO 4 out')

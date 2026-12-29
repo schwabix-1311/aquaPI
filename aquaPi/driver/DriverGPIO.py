@@ -29,6 +29,7 @@ except (RuntimeError, ModuleNotFoundError):
         def output(*_): pass
 
 from .base import (InDriver, OutDriver, IoPort, PortFunc, is_raspi, DriverWriteError)
+from .DriverOneWire import w1_gpio_pins
 
 log = logging.getLogger('driver.DriverGPIO')
 
@@ -59,22 +60,28 @@ class DriverGPIO(OutDriver, InDriver):
             log.info('Scanning GPIO ports ...')
             in_pins = out_pins = range(28)
             cfg = {}
+            # an enabled 1-Wire bus owns its pin even while no sensor is
+            # found (unplugged, broken): never offer it for anything else
+            reserved = w1_gpio_pins()
         else:
             log.info('Faking GPIO ports ...')
             in_pins, out_pins = DriverGPIO._FAKE_IN_PINS, DriverGPIO._FAKE_OUT_PINS
             cfg = {'fake': True}
+            reserved = []
 
         io_ports = {}
         for pin in sorted(set(in_pins) | set(out_pins)):
             # a pin is either input or output: 'in' depends on 'out', so
-            # the registry refuses the second claim in either order
+            # the registry refuses the second claim in either order.
+            # used=1 without a claim: reserved for good, see above
+            used = int(pin in reserved)
             if pin in in_pins:
                 deps = [f'GPIO {pin} out'] if pin in out_pins else []
                 io_ports[f'GPIO {pin} in'] = IoPort(PortFunc.Bin, DriverGPIO,
-                                                    {'pin': pin, **cfg}, deps)
+                                                    {'pin': pin, **cfg}, deps, used)
             if pin in out_pins:
                 io_ports[f'GPIO {pin} out'] = IoPort(PortFunc.Bout, DriverGPIO,
-                                                     {'pin': pin, **cfg}, [])
+                                                     {'pin': pin, **cfg}, [], used)
         return io_ports
 
     def __init__(self, cfg: dict[str, str], func: PortFunc):

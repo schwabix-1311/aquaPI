@@ -28,5 +28,5 @@ def test_w1_second_bus_and_pullup_pin(tmp_path):
     assert ow.w1_gpio_pins(_pattern(tmp_path)) == [4, 22, 23]
 
 
-def test_w1_falls_back_to_gpio4(tmp_path):
-    assert ow.w1_gpio_pins(_pattern(tmp_path)) == [4]
+def test_w1_not_enabled(tmp_path):
+    assert ow.w1_gpio_pins(_pattern(tmp_path)) == []

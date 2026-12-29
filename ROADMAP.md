@@ -349,7 +349,28 @@ fine, sort/dedupe later.
   reef-pi - https://www.reef2reef.com/threads/reefpi-update-raspberry-pi-os-trixie-64bit.1142965/
   Could be interesting for aquaPi's own installer, e.g. a ready-to-flash
   image instead of (or next to) `install.sh` on a fresh Pi OS.
-  **Priority: unprioritized.**
+
+  Assessment 2026-12-29 (proposal: after v1.0, e.g. v1.1):
+  - No image per Pi model needed. One 64-bit Bookworm image covers Zero 2 W,
+    3 and 4 (5 with the known limits). A 32-bit image would run everywhere,
+    but without QuestDB - so Zero W users stay with `install.sh`.
+  - Build: a script customizes the official Bookworm Lite image (chroot/
+    QEMU), possibly in GitHub Actions on the release tag.
+  - Main work: split `install.sh` into build time and first boot.
+    - Admin password, `secret_key` and SSH host keys must be created on
+      first boot, never be part of the image.
+    - The user only exists after first boot: fixed location (e.g.
+      `/opt/aquaPI`) with its own service user; updates must handle that.
+    - No prompts: 1-Wire, I²C and PWM always on; the WiFi watchdog must
+      not depend on WiFi being active at install time.
+    - To check: does the current Raspberry Pi Imager still offer WiFi/SSH
+      presets for third-party images?
+  - First step: setup via SSH. Later: first-time setup in the browser
+    (admin password), so no terminal is needed at all.
+  - Ongoing cost: new image plus a hardware test per release, and the
+    bundled OS ages (security updates).
+
+  **Priority: MEDIUM at most.**
 - Memory relief for small headless Pis (measured on aquapi2, Pi Zero 2 W,
   2026-11-17: 416 MB RAM visible, 227 MB swapped out - mostly cold QuestDB
   Java pages - and ~1.1 GB written to the SD-card swap file in 7 days,

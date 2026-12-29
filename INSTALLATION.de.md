@@ -186,6 +186,22 @@ Einstellungen, Benutzer, Benachrichtigungen und Sicherungen bleiben
 erhalten; vor dem Update legt das Skript zusätzlich eine Sicherung an.
 Nur [N] Neu installieren löscht alles.
 
+## Tipp: auf einen Blick sehen, ob der Pi noch läuft
+
+Normalerweise zeigt die grüne LED des Raspberry Pi die Zugriffe auf die
+SD-Karte. Sie kann stattdessen wie ein Herzschlag blinken, solange das
+System läuft. Das hilft, wenn der Pi gerade nicht über WLAN erreichbar ist:
+Schlägt die LED weiter, läuft das System noch, und nur die Verbindung fehlt.
+
+```
+echo 'dtparam=act_led_trigger=heartbeat' | sudo tee -a /boot/firmware/config.txt
+sudo reboot
+```
+
+Die LED zeigt nur, dass das System läuft, nicht ob aquaPi dein Becken
+regelt. Zum Rückgängigmachen entfernst du die Zeile wieder aus der Datei
+und startest neu.
+
 ## Hilfe
 
 Falls etwas nicht funktioniert oder du Fragen hast, melde dich gerne

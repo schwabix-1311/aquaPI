@@ -15,7 +15,9 @@ urllib3>=1.26.12
 python-dateutil>=2.8.2
 RPi.GPIO>=0.7.1
 wheel>=0.42.0
-Adafruit-Blinka>=8.11.0
+# 10.x imports gpiod on a Raspberry Pi without declaring it, aquaPi then
+# does not start; 9.2.0 is proven on real hardware
+Adafruit-Blinka>=8.11.0,<10
 adafruit-circuitpython-ads1x15>=2.2.21
 pyusb>=1.2.1
 #on 64bit OSes only: psycopg[binary]>=3.1.9

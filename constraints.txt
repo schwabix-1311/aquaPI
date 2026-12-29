@@ -1,0 +1,50 @@
+# Exact versions installed on a Raspberry Pi (./init Prod, called by
+# install.sh), so a new release of some package can't break a customer's
+# installation. requirements.txt stays the list of what aquaPi needs, this
+# file only fixes the versions; development (./init) doesn't use it.
+#
+# From "pip freeze" of the tested installation on a Pi Zero W (Bookworm
+# 32-bit, Python 3.11), psycopg from a Pi Zero 2 W (64-bit). To update:
+# install without this file on a test Pi, test, then replace the list.
+Adafruit-Blinka==9.2.0
+Adafruit-Blinka-Raspberry-Pi5-Neopixel==1.0.0rc2
+adafruit-circuitpython-ads1x15==3.0.6
+adafruit-circuitpython-busdevice==5.2.17
+adafruit-circuitpython-connectionmanager==3.1.8
+adafruit-circuitpython-requests==4.1.19
+adafruit-circuitpython-typing==1.13.0
+Adafruit-PlatformDetect==3.91.0
+Adafruit_PureIO==1.1.13
+binho-host-adapter==0.1.6
+blinker==1.9.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+Flask==3.1.3
+Flask-Login==0.6.3
+idna==3.22
+ifaddr==0.2.0
+itsdangerous==2.2.0
+Jinja2==3.1.6
+lgpio==0.2.2.0
+MarkupSafe==3.0.4
+packaging==26.4
+pyftdi==0.57.2
+pyserial==3.5
+python-dateutil==4.0.0
+pyusb==1.3.1
+regex==2026.12.31
+requests==2.34.2
+RPi.GPIO==0.7.1
+rpi_ws281x==5.0.0
+six==1.17.0
+sseclient==0.0.27
+sysv_ipc==1.2.0
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1
+Werkzeug==3.1.9
+zeroconf==0.154.1
+# 64-bit only, for QuestDB
+psycopg==3.3.5
+psycopg-binary==3.3.5

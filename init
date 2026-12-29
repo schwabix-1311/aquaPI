@@ -80,7 +80,10 @@ echo "Activate aquaPi env."
 cd "${MyHome}" || return 12
 . ./venv/bin/activate
 echo "===== get all python packages"
-pip3 install --use-pep517 -r requirements.txt
+# "Prod": exactly the versions tested on a Raspberry Pi
+pip_versions=()
+[ "${Envir^^}" == "DEVEL" ] || pip_versions=(-c "${MyHome}/constraints.txt")
+pip3 install --use-pep517 -r requirements.txt "${pip_versions[@]}"
 echo "====="
 
 if [ $(getconf LONG_BIT) == 64 ]
@@ -232,7 +235,7 @@ then
     fi
   fi
 
-  pip3 install 'psycopg[binary]>=3.1.9'
+  pip3 install 'psycopg[binary]>=3.1.9' "${pip_versions[@]}"
   if [ -n "${quest_conf:-}" ] && grep -q "^http.enabled=false" "${quest_conf}" 2>/dev/null
   then
     echo "Quest DB's web console is disabled (http.enabled=false) to save memory."

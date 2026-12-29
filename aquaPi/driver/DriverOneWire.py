@@ -92,6 +92,17 @@ class DriverDS1820(AInDriver):
             if not path.exists(self._temp):
                 self._temp = path.join(self._sysfs_adr, 'w1_slave')
 
+    def _is_blank(self) -> bool:
+        """ does the sensor return nothing but zeros? With the data wire off
+            the bus can read as constant 0. The checksum of zeros is 0, so
+            this passes as a valid 0 °C until the kernel drops the sensor
+            1-2 minutes later - and a heater would switch on. At a real 0 °C
+            some of the 9 raw bytes (config, reserved) are never 0.
+        """
+        with open(path.join(self._sysfs_adr, 'w1_slave'), 'r', encoding='ascii') as f:
+            raw = f.readline().split(':')[0].split()  # '4b 01 .. 10 d1 : crc=d1 YES'
+        return not any(int(byte, 16) for byte in raw)
+
     def read(self) -> float:
         if self._fake:
             return super().read()
@@ -104,6 +115,8 @@ class DriverDS1820(AInDriver):
             log.debug('%s = %s', self.name, ln)
             if ln and ln != '85000\n':
                 val = float(ln) / 1000
+                if val == 0 and self._is_blank():
+                    raise DriverReadError()
                 self._val = val
                 self._err_cnt = 0
             elif self._err_cnt <= self._err_retry:

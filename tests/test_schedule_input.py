@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from aquaPi.api import _validate_and_cast
 from aquaPi.machineroom.in_nodes import ScheduleInput
 
 
@@ -132,3 +133,18 @@ def test_real_world_examples():
     assert pulse.frequency == 5 and pulse.duration == 1
     on_times = [t for t in range(0, 20) if pulse._is_on(_local(2026, 1, 1, 0, 0) + timedelta(seconds=t))]
     assert on_times == [0, 5, 10, 15]
+
+
+@pytest.mark.parametrize('weekdays, expected', [(None, []), ([], []), ([4, 0], ['0', '4'])])
+def test_weekdays_state_can_be_saved_again(weekdays, expected):
+    """ the wiring editor sends a node's state back as field values """
+    node = ScheduleInput('Daily', 24 * 3600, 3600, weekdays=weekdays)
+    state = node.__getstate__()['weekdays']
+    options = [str(d) for d in range(7)]
+    assert state == expected
+    assert _validate_and_cast('weekdays', state, 'multiselect',
+                              voptions=options, voptional=True) == expected
+    # templates saved by earlier versions: None or numbers
+    old = sorted(node.weekdays) if node.weekdays else None
+    assert _validate_and_cast('weekdays', old, 'multiselect',
+                              voptions=options, voptional=True) == expected

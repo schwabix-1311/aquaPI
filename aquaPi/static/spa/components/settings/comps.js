@@ -509,6 +509,8 @@ const SettingMultiSelect = {
 			:items="items"
 			:disabled="disabled"
 			:rules="rules"
+			:placeholder="placeholder"
+			:persistent-placeholder="!!placeholder"
 			multiple chips
 			density="compact"
 			variant="outlined"
@@ -532,6 +534,11 @@ const SettingMultiSelect = {
 		// 'port' (self-describing driver names)
 		items: function() {
 			return this.attrs.options || []
+		},
+		// shown while nothing is selected, for fields where that has a
+		// meaning of its own
+		placeholder: function() {
+			return ''
 		},
 		rules: function() {
 			return requiredRule(this.item, this.$t)
@@ -561,6 +568,9 @@ const SettingWeekdays = {
 				title: this.$t('misc.weekday.' + v),
 				value: v,
 			}))
+		},
+		placeholder: function() {
+			return this.localValue.length ? '' : this.$t('misc.everyDay')
 		},
 	},
 }

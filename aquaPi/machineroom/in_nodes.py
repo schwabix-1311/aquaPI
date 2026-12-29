@@ -439,7 +439,9 @@ class ScheduleInput(BusNode):
         state["frequency"] = self.frequency
         state["duration"] = self.duration
         state["anchor"] = self.anchor
-        state["weekdays"] = sorted(self.weekdays) if self.weekdays else None
+        # same shape as the 'weekdays' Setting: the wiring editor sends a
+        # node's state back as field values, which must pass validation
+        state["weekdays"] = self._weekdays_setting()
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -500,6 +502,9 @@ class ScheduleInput(BusNode):
                 raise ValueError(f'weekdays must each be 0..6 (Mon..Sun), got {value!r}')
             self._weekdays = days
         self._wake.set()
+
+    def _weekdays_setting(self) -> list[str]:
+        return [str(d) for d in sorted(self.weekdays or ())]
 
     def plugin(self, bus: MsgBus) -> None:
         super().plugin(bus)
@@ -630,8 +635,7 @@ class ScheduleInput(BusNode):
         settings.append(self._fill_setting(schema['frequency']))
         settings.append(self._fill_setting(schema['duration']))
         settings.append(self._fill_setting(schema['anchor']))
-        settings.append(schema['weekdays'].with_value(
-            [str(d) for d in sorted(self.weekdays)] if self.weekdays else []))
+        settings.append(schema['weekdays'].with_value(self._weekdays_setting()))
         return settings
 
     @classmethod

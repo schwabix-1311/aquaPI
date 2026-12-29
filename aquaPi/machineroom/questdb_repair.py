@@ -8,7 +8,7 @@
 """
 
 import logging
-from datetime import datetime, timezone
+from itertools import count
 from shutil import disk_usage
 from threading import Lock, Thread
 from time import sleep
@@ -32,6 +32,9 @@ SETTLE_POLLS = 10
 SETTLE_INTERVAL = 1.0   # [s]
 MAX_SKIPS = 5           # per table and check
 MIN_DISK_FREE = 100 * 1024 * 1024
+
+# _next_intact: nothing was written since the restart yet
+NOT_YET = -1
 
 _started = False
 _start_lock = Lock()
@@ -58,28 +61,30 @@ def _resume(conn: Any, table: str, from_txn: int | None = None) -> tuple[bool, i
     return state
 
 
-def _next_intact(conn: Any, table: str, applied: int, before: datetime) -> int | None:
+def _next_intact(conn: Any, table: str, applied: int, start_txn: int) -> int | None:
     """ The damage is at the end of the WAL segment that was in use when power
-        failed; QuestDB begins a new one after a restart. So continue there.
-        Entries written since `before` are never skipped: if those fail, it
-        wasn't the power cut.
+        failed; QuestDB begins a new one after a restart. So continue there,
+        or return NOT_YET if there is none so far.
+        Entries after `start_txn` (the last one when aquaPi started) are never
+        skipped: if those fail, it wasn't the power cut. Don't compare times
+        instead: a Pi's clock is wrong after a power cut until it's online.
     """
-    columns = f"SELECT sequencerTxn, timestamp, walId, segmentId FROM wal_transactions('{table}') "
+    columns = f"SELECT sequencerTxn, walId, segmentId FROM wal_transactions('{table}') "
     damaged = conn.execute(columns + f'WHERE sequencerTxn = {applied + 1}').fetchone()
-    if not damaged:
+    if not damaged or applied >= start_txn:
         return None
     intact = conn.execute(columns + f'WHERE sequencerTxn > {applied + 1} AND '
-                          f'(walId != {damaged[2]} OR segmentId != {damaged[3]}) '
+                          f'(walId != {damaged[1]} OR segmentId != {damaged[2]}) '
                           'ORDER BY sequencerTxn LIMIT 1').fetchone()
     if not intact:
-        return None
-    last = conn.execute(columns + f'WHERE sequencerTxn = {intact[0] - 1}').fetchone()
-    return intact[0] if last and last[1] < before else None
+        return NOT_YET
+    return intact[0] if intact[0] - 1 <= start_txn else None
 
 
-def repair_table(conn: Any, table: str, before: datetime) -> bool:
+def repair_table(conn: Any, table: str, start_txn: int) -> bool | None:
     """ resume a suspended table, skip damaged entries only if there's no
-        other way. Returns True if the table is fine (again).
+        other way. Returns True if the table is fine (again), None if this
+        must be repeated once there are new entries.
     """
     state = _state(conn, table)
     if not state or not state[0]:
@@ -95,9 +100,12 @@ def repair_table(conn: Any, table: str, before: datetime) -> bool:
         if disk_usage('.').free < MIN_DISK_FREE:
             log.error('QuestDB table %r stays suspended: disk is full', table)
             return False
-        intact = _next_intact(conn, table, state[1], before)
+        intact = _next_intact(conn, table, state[1], start_txn)
         if intact is None:
             break
+        if intact == NOT_YET:
+            log.warning('QuestDB table %r: repair continues with the next new value', table)
+            return None
         log.error('QuestDB table %r: dropped %d damaged entries, their data is lost',
                   table, intact - state[1] - 1)
         state = _resume(conn, table, intact)
@@ -113,26 +121,44 @@ def repair_table(conn: Any, table: str, before: datetime) -> bool:
     return not state[0]
 
 
-def _watch(conn_str: str, before: datetime) -> None:
-    for _ in range(CHECKS):
+def _watch(conn_str: str, start_txns: dict[str, int]) -> None:
+    waiting: dict[str, int] = {}    # table: last entry, repair once there are more
+    for check in count():
+        if check >= CHECKS and not waiting:
+            return
         try:
             with pg.connect(conn_str, autocommit=True) as conn:
-                if not all([repair_table(conn, table, before) for table in TABLES]):
-                    return      # needs a human, don't repeat the messages
+                for table in TABLES:
+                    state = _state(conn, table)
+                    if state and state[2] == waiting.get(table):
+                        continue
+                    waiting.pop(table, None)
+                    result = repair_table(conn, table, start_txns.get(table, 0))
+                    if result is False:
+                        return      # needs a human, don't repeat the messages
+                    if result is None and state:
+                        waiting[table] = state[2]
         except Exception as ex:
             log.warning('QuestDB check failed: %r', ex)
         sleep(CHECK_INTERVAL)
 
 
-def start_repair(conn_str: str) -> None:
+def start_repair(conn: Any, conn_str: str) -> None:
     """ check and repair in the background during the first minutes, once per
-        process. Never delays or prevents aquaPi's start.
+        process. Never prevents aquaPi's start. Call it before anything is
+        written.
     """
     global _started  # pylint: disable=W0603
     with _start_lock:
         if _started:
             return
         _started = True
-    # QuestDB's timestamps are naive UTC
-    before = datetime.now(timezone.utc).replace(tzinfo=None)
-    Thread(name='QuestDBrepair', target=_watch, args=(conn_str, before), daemon=True).start()
+    start_txns = {}
+    try:
+        for table in TABLES:
+            state = _state(conn, table)
+            if state:
+                start_txns[table] = state[2]
+    except Exception as ex:
+        log.warning('QuestDB check failed: %r', ex)
+    Thread(name='QuestDBrepair', target=_watch, args=(conn_str, start_txns), daemon=True).start()

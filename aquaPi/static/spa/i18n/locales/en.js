@@ -80,6 +80,7 @@ export default
 				cycle: 'PWM cycle time',
 				minimum: 'Minimum [%]',
 				maximum: 'Maximum [%]',
+				step: 'Step size',
 				percept: 'Perceptive',
 				capacity: 'In-memory history capacity',
 			},

@@ -356,7 +356,11 @@ class AnalogDevice(DeviceNode):
         self.percept = percept
         self.minimum = min(max(0., minimum), 90.)
         self.maximum = min(max(minimum + 1., maximum), 100.)
-        self.set_percent(self.data if _cont else 0)
+        if _cont:
+            # not set_percent(), see _sync_driver()
+            self._sync_driver()
+        else:
+            self.set_percent(0)
         log.verbose('%s init to %r | pe %r | min %f | max %f',
                     self.name, self.data, percept, minimum, maximum)
 
@@ -375,7 +379,8 @@ class AnalogDevice(DeviceNode):
 
     def listen(self, msg: Msg) -> None:
         if isinstance(msg, MsgData):
-            if self.data != float(msg.data):
+            # compare outputs: self.data is scaled, msg.data isn't
+            if self.data != self._scaled(float(msg.data)):
                 self.set_percent(float(msg.data))  # also posts
             else:
                 self.post(MsgData(self.id, round(self.data, 4)))
@@ -385,9 +390,9 @@ class AnalogDevice(DeviceNode):
     def _switch_off(self) -> None:
         self.set_percent(0.)
 
-    def set_percent(self, percent: float) -> None:
+    def _scaled(self, percent: float) -> float:
+        """ the output value for an input of 0..100 % """
         out_val = percent
-        log.debug('%s set to %f %%', self.name, round(out_val, 4))
         if out_val > 0.:
             if self.percept:
                 out_val = (out_val ** 2) / (100 ** 2) * 100
@@ -396,6 +401,11 @@ class AnalogDevice(DeviceNode):
             out_val = out_val / 100 * out_range
             log.debug('  scale to %f %% [%f]', out_val, out_range)
             out_val += self.minimum
+        return out_val
+
+    def set_percent(self, percent: float) -> None:
+        log.debug('%s set to %f %%', self.name, round(percent, 4))
+        out_val = self._scaled(percent)
         log.debug('    finally %f %%', out_val)
         self.data = out_val
 

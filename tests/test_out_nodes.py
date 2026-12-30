@@ -12,7 +12,8 @@ import time
 
 import pytest
 
-from aquaPi.machineroom.out_nodes import SlowPwmDevice
+from aquaPi.machineroom.msg_bus import MsgData
+from aquaPi.machineroom.out_nodes import AnalogDevice, SlowPwmDevice
 
 
 class _RecordingDriver:
@@ -135,3 +136,37 @@ def test_pulse_thread_survives_a_failing_write(caplog):
         assert any(state for _, state in node._driver.writes)
     finally:
         _pullout(node)
+
+
+# --- AnalogDevice: 'data' is the scaled output, not the input ------------
+
+
+def _feed(device, *values):
+    for value in values:
+        device.listen(MsgData('x', value))
+    return device.data
+
+
+def test_analog_input_equal_to_the_scaled_output_is_not_ignored():
+    device = AnalogDevice('Dimmer', 'x', '', percept=True)
+    assert _feed(device, 50) == 25
+    assert _feed(device, 25) == 6.25
+
+
+def test_analog_changed_setting_applies_with_the_next_value():
+    # seen on a Pi: correction switched on while the dimmer was at 40 %
+    device = AnalogDevice('Dimmer', 'x', '')
+    assert _feed(device, 40) == 40
+    device.percept = True
+    assert _feed(device, 40) == 16
+    device.minimum = 20.
+    assert _feed(device, 40) == pytest.approx(32.8)
+
+
+def test_analog_restored_output_is_not_scaled_again():
+    device = AnalogDevice('Dimmer', 'x', '', percept=True, minimum=10)
+    before = _feed(device, 50)
+    restored = AnalogDevice.__new__(AnalogDevice)
+    restored.__setstate__(device.__getstate__())
+    assert restored.data == before
+    assert _feed(restored, 50) == before

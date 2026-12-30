@@ -3,6 +3,7 @@ import {useWiringStore} from '../../store/modules/wiring.js'
 import {useDashboardStore} from '../../store/modules/dashboard.js'
 import {connectableSources} from './wiringConnect.js'
 import {draftPortOptions} from './wiringPortOptions.js'
+import {withoutEmptyUnit} from './wiringErrors.js'
 // side effect: registers SettingNumber/SettingSlider/SettingDuration/... -
 // db.py's get_node_type_schema() returns the same Setting.to_dict() shape
 // /settings' own node settings API does, so this dialog can reuse those
@@ -32,7 +33,7 @@ const WiringNodeDialog = {
 						:label="$t('pages.wiring.nodeType')"
 						outlined dense
 						autocomplete="off"
-						@change="onTypeChange"
+						@update:model-value="onTypeChange"
 					></v-select>
 
 					<v-text-field
@@ -242,7 +243,7 @@ const WiringNodeDialog = {
 				return {
 					...field,
 					attrs,
-					label: this.$t('pages.settings.fields.' + field.label),
+					label: withoutEmptyUnit(this.$t('pages.settings.fields.' + field.label)),
 					value,
 				}
 			})
@@ -336,6 +337,10 @@ const WiringNodeDialog = {
 			this.visibleFields.forEach(field => {
 				if (!(field.key in fields)) return
 				const value = fields[field.key]
+				// never filled in, and nothing to suggest (e.g. a setpoint):
+				// leave it out, so the backend reports a missing value
+				// instead of an invalid one
+				if (value === '' && (field.value === null || field.value === undefined)) return
 				converted[field.key] = (field.attrs.factor && value !== null && value !== undefined)
 					? value / field.attrs.factor
 					: value
@@ -343,6 +348,8 @@ const WiringNodeDialog = {
 			return converted
 		},
 		onTypeChange: function() {
+			// fresh widgets: two types can share a field key (e.g. 'port')
+			this.dialogInstanceKey++
 			this.form.receives = this.receivesKind === 'multi' ? [] : null
 			this.form.fields = this.buildFieldValues(null)
 		},

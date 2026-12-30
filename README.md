@@ -30,10 +30,6 @@ headless; you open the interface in a browser on your phone, tablet or PC.
 
 ## Installation
 
-> **Release 1.0 is coming soon.** Until it is published, the installer below
-> has nothing to download yet. To try aquaPi now, use a git checkout as
-> described under [Contributing](#contributing).
-
 On a Raspberry Pi with Raspberry Pi OS **Bookworm, 64-bit** (the tested base;
 Lite is enough) and SSH access, download the installer from the latest release
 and run it:
@@ -234,6 +230,13 @@ mapping found by hand.
 - A system settings page in the UI (driver accounts, device blacklist).
 - Interrupt-driven inputs.
 - Documentation, more tests, more translations.
+
+## Feedback and help
+
+Questions, ideas and bug reports are welcome in
+[Discussions](https://github.com/schwabix-1311/aquaPI/discussions) and
+[Issues](https://github.com/schwabix-1311/aquaPI/issues) on GitHub - in
+English or German.
 
 ## Running the automated tests
 

@@ -62,9 +62,9 @@ fine, sort/dedupe later.
   for real on 2026-11-07 and the warm reboot of the Pi Zero 2 W hung for
   2.5 days (pump and heater off) - it is now off by default
   (`ALLOW_REBOOT=1` to enable), no further test needed.
-- [ ] Remove the "Release 1.0 is coming soon" note from README.md on main
+- [x] Remove the "Release 1.0 is coming soon" note from README.md on main
   (Installation section) - in the same push as the tag.
-- [ ] CI green on the commit to tag; after tagging, check the GitHub
+- [x] CI green on the commit to tag; after tagging, check the GitHub
   release page and download `install.sh` from there once.
 - [ ] After release: /About on a release install shows `v1.0.0`.
 

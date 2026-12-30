@@ -20,6 +20,11 @@ dein Ding ist, kann aquaPi stattdessen einen verbreiteten TC420-LED-Controller
 als Dimmer ansteuern oder die in Nordamerika verkauften Robo-Tank- und
 Leviathan-Platinen nutzen - siehe
 [aquaPi auf Robo-Tank / Leviathan](#aquapi-auf-robo-tank--leviathan).
+Auch eine eigene Platine mit offenen Bauplänen ist unterwegs:
+[aquaPCB](https://github.com/schwabix-1311/aquaPCB) trägt den Pi,
+Leistungsausgänge für Lampen und Lüfter und die Anschlüsse für Sensoren; die
+Vollversion passt auch zu Modulen und Kabeln des Robo-Tank v3. Der Entwurf ist
+fertig, Prototypen gibt es noch nicht.
 
 **Unter der Haube** - für alle, die es genauer wissen wollen: Das Backend
 ist Python / Flask, die Oberfläche Vuetify (Vue 3). Der Pi läuft ohne

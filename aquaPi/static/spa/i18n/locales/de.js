@@ -80,6 +80,7 @@ export default
 				cycle: 'PWM-Zykluszeit',
 				minimum: 'Minimum [%]',
 				maximum: 'Maximum [%]',
+				step: 'Schrittweite',
 				percept: 'Wahrnehmungskorrektur',
 				capacity: 'Verlaufskapazität (In-Memory)',
 			},

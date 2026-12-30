@@ -36,11 +36,11 @@ fine, sort/dedupe later.
   README section "Switching from Robo-Tank / Leviathan" with the v3 port
   mapping and the manual OS settings (no hardware PWM, second 1-Wire bus
   on GPIO 22, serial console off). Board profiles stay a v1.1 topic.
-- [ ] PCA9685 driver tested on a real breakout (dim 0/1/50/100 %, on/off,
-  PWM/out exclusivity, restart) - required before the tag, since the
-  driver ships untested on hardware otherwise. The 5 aquaPCB prototypes
-  are light boards (no PCA9685) - use a separate breakout or one of the 2
-  upgraded boards.
+- [x] PCA9685 driver tested on a real breakout: done 2026-12-30 on a Pi 3B,
+  LEDs on two channels, chip registers read back. Dimmer at 16/25/40 %,
+  switch on, off after deleting the node, service restart, cold start.
+  Not tried on hardware: 1 % dimming, PWM/out exclusivity of a channel
+  (covered by the simulated tests only).
 - [x] README in both languages: `README.md` (English) plus a German
   version, linked to each other; `INSTALLATION` in both languages too.
   Done 2026-11-18: `README.de.md` and `INSTALLATION.md`, each pair

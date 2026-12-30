@@ -18,6 +18,11 @@ Some experience with hardware wiring helps. If electronics are not your thing,
 aquaPi can instead drive a common TC420 LED controller as its dimmer, or the
 Robo-Tank / Leviathan boards sold in North America - see
 [Running aquaPi on Robo-Tank / Leviathan](#running-aquapi-on-robo-tank--leviathan).
+A dedicated open-hardware board is on its way, too:
+[aquaPCB](https://github.com/schwabix-1311/aquaPCB) carries the Pi, power
+outputs for lights and fans, and the sensor connectors; its full variant also
+fits Robo-Tank v3 modules and cables. The design is complete, prototypes have
+not been built yet.
 
 **Under the hood** — for anyone who wants to understand it: the
 backend is Python / Flask, the frontend is Vuetify (Vue 3). The Pi runs

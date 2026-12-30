@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import {resolveConfigDiffError} from '../../aquaPi/static/spa/components/wiring/wiringErrors.js'
+import {resolveConfigDiffError, withoutEmptyUnit} from '../../aquaPi/static/spa/components/wiring/wiringErrors.js'
 
 // a minimal $t stand-in: records calls, returns something derived from
 // the key so assertions can check both the key used and the params passed
@@ -15,6 +15,13 @@ function fakeT(calls) {
 		return `[${key}${params ? ':' + JSON.stringify(params) : ''}]`
 	}
 }
+
+test('withoutEmptyUnit drops only empty unit brackets', () => {
+	assert.equal(withoutEmptyUnit('Sollwert []'), 'Sollwert')
+	assert.equal(withoutEmptyUnit('P-Faktor (%/)'), 'P-Faktor')
+	assert.equal(withoutEmptyUnit('Sollwert [°C]'), 'Sollwert [°C]')
+	assert.equal(withoutEmptyUnit('Mittelwert [1=direkt]'), 'Mittelwert [1=direkt]')
+})
 
 test('falls back to the raw error string when no key/items are present', () => {
 	const calls = []

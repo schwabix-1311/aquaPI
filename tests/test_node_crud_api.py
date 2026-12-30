@@ -480,3 +480,13 @@ def test_set_conditions_persists_wiring(client, users, app):
     _login(client, 'admin1', 'adminPass123')
     _put_conditions(client, 'warnungen', [])
     assert app.extensions['machineroom'].saved == 1
+
+
+def test_suggested_defaults_are_valid():
+    # the add dialog submits every default it shows, so each must pass
+    # the validation of its own field (min/max/options)
+    for type_name, schema in db.get_node_type_schema().items():
+        defaults = {f['key']: f['value'] for f in schema['fields']
+                    if f.get('value') is not None and not f.get('liveOnly')}
+        assert api._validate_fields(schema['fields'], defaults, require_all=True) \
+            .keys() >= defaults.keys(), type_name

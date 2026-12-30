@@ -21,18 +21,20 @@
 // `receives` is 'none' in the schema and edited through its own endpoint
 // - never has `receives` emitted for it at all.
 
-function schemaFieldKeys(node, nodeTypes) {
-	const schema = nodeTypes && nodeTypes[node.type]
-	return (schema && schema.fields || []).map(f => f.key)
-}
-
+// Draft nodes hold a duration in the node's internal unit, e.g. hours
+// for History.capacity, but the API expects seconds: attrs.factor converts
+// (the backend's convert_duration_fields() is the inverse).
 function fieldsOf(node, nodeTypes) {
+	const schema = nodeTypes && nodeTypes[node.type]
 	const fields = {}
-	schemaFieldKeys(node, nodeTypes).forEach(key => {
-		if (node[key] !== undefined) {
-			fields[key] = node[key]
+	for (const {key, attrs} of (schema && schema.fields || [])) {
+		const value = node[key]
+		if (value !== undefined) {
+			fields[key] = (attrs && attrs.factor && typeof value === 'number')
+				? value * attrs.factor
+				: value
 		}
-	})
+	}
 	return fields
 }
 

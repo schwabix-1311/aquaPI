@@ -245,8 +245,10 @@ class SwitchInput(InputNode):
         schema = super().get_settings_schema()
         # SwitchInput's own constructor default (0.5s) differs from
         # InputNode's shared 'interval' schema entry (10.0s, the majority
-        # case for Analog/TextInput) - override just the suggested default.
-        schema = [s.with_value(0.5) if s.key == 'interval' else s for s in schema]
+        # case for Analog/TextInput), and is below that entry's minimum.
+        schema = [Setting('interval', 'readInterval', 0.5,
+                          type='duration', min=0.5, max=600, step=0.5)
+                  if s.key == 'interval' else s for s in schema]
         schema.append(Setting('inverted', 'inverted', False, type='checkbox'))
         return schema
 

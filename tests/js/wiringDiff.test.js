@@ -63,6 +63,17 @@ test('field change -> update carries the full fields object for that node', () =
 	assert.deepEqual(d.updates, [{id: 'hist', fields: {capacity: 5000}}])
 })
 
+test('durations are sent in seconds, whatever unit the node stores', () => {
+	const types = {...NODE_TYPES, History: {receives: 'multi',
+		fields: [{key: 'capacity', attrs: {type: 'duration', factor: 3600}}]}}
+	const w = clone(baseline())
+	w.hist.capacity = 48
+	w['draft-1'] = {...w.hist, id: 'draft-1', _tempId: 'draft-1', capacity: 24}
+	const d = wiringDiff(baseline(), w, types)
+	assert.deepEqual(d.updates, [{id: 'hist', fields: {capacity: 48 * 3600}}])
+	assert.deepEqual(d.creates[0].fields, {capacity: 24 * 3600})
+})
+
 test('new node -> create entry with temp_id and full shape, no update', () => {
 	const w = clone(baseline())
 	w['draft-1'] = {id: 'draft-1', _tempId: 'draft-1', type: 'AnalogInput',

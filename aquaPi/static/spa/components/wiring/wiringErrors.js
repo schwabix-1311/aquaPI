@@ -11,6 +11,12 @@
 // the wiring store's actions return (apiRequest's snake_case JSON body
 // mapped to camelCase - see store/modules/wiring.js).
 
+// labels like 'Sollwert [{unit}]' leave empty brackets behind where the
+// unit isn't known, e.g. for a node that isn't saved yet
+export function withoutEmptyUnit(label) {
+	return label.replace(/\s*(\[\]|\(%\/\))/, '')
+}
+
 export function resolveConfigDiffError(result, t) {
 	if (result.errorItems && result.errorItems.length) {
 		return result.errorItems.map(({key, params}) => {
@@ -18,7 +24,7 @@ export function resolveConfigDiffError(result, t) {
 			// pages.settings.fields.*, e.g. 'inputPort'/'setpoint') -
 			// resolve it first, then interpolate the resolved text.
 			const p = (key === 'missingValue' && params && params.fieldLabel)
-				? {...params, fieldLabel: t('pages.settings.fields.' + params.fieldLabel)}
+				? {...params, fieldLabel: withoutEmptyUnit(t('pages.settings.fields.' + params.fieldLabel))}
 				: params
 			return t('pages.wiring.errors.' + key, p)
 		}).join('; ')

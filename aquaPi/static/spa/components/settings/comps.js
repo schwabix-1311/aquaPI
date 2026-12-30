@@ -172,6 +172,7 @@ const DURATION_FACTORS = {s: 1, min: 60, h: 3600, day: 86400}
 const DURATION_I18N_KEY = {s: 'secs', min: 'mins', h: 'hours', day: 'days'}
 
 function bestDurationUnit(seconds, ceiling) {
+	if (!seconds) return 's'	// 0 fits any unit, but '0 days' reads odd
 	const ceilingIdx = DURATION_UNIT_ORDER.indexOf(ceiling || 's')
 	for (let i = ceilingIdx; i >= 0; i--) {
 		const factor = DURATION_FACTORS[DURATION_UNIT_ORDER[i]]

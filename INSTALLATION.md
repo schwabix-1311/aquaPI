@@ -122,6 +122,14 @@ only this one time. Without logging in you can only look at the interface;
 to set things up, log in at the top right, then change the password in the
 "Users" menu.
 
+## Pick the right port
+
+In the **port** dropdown, the channel numbers match the print on the board
+and often start at 0: `PCA9685 #1 CH0` is the first channel, `ADC #1 in 0`
+is the terminal A0. The number after `#` counts the devices instead and
+starts at 1. On Shelly devices with several outputs, `relay 0` is the first
+output, even if the device itself says O1.
+
 ## Set up notifications
 
 You set up email and Telegram during the installation, or any time later

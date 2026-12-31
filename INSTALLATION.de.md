@@ -131,6 +131,14 @@ wird nur dieses eine Mal angezeigt. Ohne Anmeldung kannst du die
 Oberfläche nur ansehen; zum Einrichten meldest du dich oben rechts an und
 änderst das Passwort danach im Menü "Benutzer".
 
+## Den richtigen Port auswählen
+
+In der Auswahlliste **Port** entsprechen die Kanalnummern dem Aufdruck auf
+der Platine und beginnen oft bei 0: `PCA9685 #1 CH0` ist der erste Kanal,
+`ADC #1 in 0` der Anschluss A0. Die Nummer hinter `#` zählt dagegen die
+Geräte und beginnt bei 1. Bei Shelly-Geräten mit mehreren Ausgängen ist
+`relay 0` der erste Ausgang, auch wenn am Gerät O1 steht.
+
 ## Benachrichtigungen einrichten
 
 E-Mail und Telegram richtest du während der Installation oder später

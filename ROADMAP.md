@@ -66,7 +66,8 @@ fine, sort/dedupe later.
   (Installation section) - in the same push as the tag.
 - [x] CI green on the commit to tag; after tagging, check the GitHub
   release page and download `install.sh` from there once.
-- [ ] After release: /About on a release install shows `v1.0.0`.
+- [x] After release: /About on a release install shows `v1.0.0`. Done
+  2026-12-31 on the Pi 3B, updated with `install.sh` from the release page.
 
 ## Carried over from recent working notes
 

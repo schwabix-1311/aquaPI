@@ -91,6 +91,13 @@ GPIO-Pins, 1-Wire-Temperatursensoren, Kanäle des ADS1115-Wandlers und
 Shelly-WLAN-Geräte im Netzwerk. Wähle den Port, an den du den Sensor oder
 das Relais angeschlossen hast. Kein Programmcode, kein Neustart.
 
+**Vorlagen und Sicherungen** sind zwei eigene Knöpfe auf der Seite
+"Verschaltung". Eine *Sicherung* speichert deine gesamte Konfiguration,
+bevor du experimentierst - falls etwas schiefgeht, stellst du sie mit einem
+Klick wieder her. Eine *Vorlage* speichert eine beliebige Gruppe von
+Elementen, die du aufgebaut hast, als wiederverwendbare Einheit - von
+derselben Art wie die vordefinierten Vorlagen.
+
 ### 2. Seite "Parameter" - deine Werte einstellen
 
 Solltemperatur, pH-Sollwert und Hysterese, Lichtzeiten und Dimmdauer,
@@ -100,13 +107,6 @@ Sensorkalibrierung. Mehr musst du meist nicht anfassen.
 
 Ordne die Kacheln an, die dich interessieren, gruppiert und einklappbar,
 mit Live-Werten und Verlaufsdiagrammen.
-
-**Vorlagen und Sicherungen** sind zwei eigene Knöpfe auf der Seite
-"Verschaltung". Eine *Sicherung* speichert deine gesamte Konfiguration,
-bevor du experimentierst - falls etwas schiefgeht, stellst du sie mit einem
-Klick wieder her. Eine *Vorlage* speichert eine beliebige Gruppe von
-Elementen, die du aufgebaut hast, als wiederverwendbare Einheit - von
-derselben Art wie die vordefinierten Vorlagen.
 
 ## So funktioniert es (für Fortgeschrittene)
 
